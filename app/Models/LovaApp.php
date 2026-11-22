@@ -6,6 +6,7 @@ use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -41,6 +42,9 @@ class LovaApp extends Model
         'paused' => 'gray',
         'archived' => 'danger',
     ];
+
+    /** Clé de cache des apps du lanceur / footer (voir AppServiceProvider). */
+    public const NAV_CACHE_KEY = 'lova-apps.nav';
 
     public const PRICING_MODELS = [
         'free' => 'Gratuit',
@@ -99,6 +103,10 @@ class LovaApp extends Model
                 $app->monthly_cost = collect($app->cost_items)->sum(fn ($item) => (float) ($item['amount'] ?? 0));
             }
         });
+
+        // Le lanceur et le footer du site sont mis en cache : on les rafraîchit à chaque modification.
+        static::saved(fn () => Cache::forget(self::NAV_CACHE_KEY));
+        static::deleted(fn () => Cache::forget(self::NAV_CACHE_KEY));
     }
 
     /** Apps affichées sur le site : mises en avant d'abord, puis l'ordre choisi dans le back-office. */

@@ -163,11 +163,14 @@
                     class="nav-link {{ request()->routeIs('blog.*') ? 'is-active' : '' }}">Blog</a>
                 <a href="#" class="btn-rdv nav-cta" @click.prevent="contactOpen = true">Prendre rendez-vous</a>
             </nav>
-            <a href="#" class="btn-rdv header-cta" @click.prevent="contactOpen = true">Prendre rendez-vous</a>
-            <button type="button" class="menu-toggle" @click="menuOpen = !menuOpen" :aria-expanded="menuOpen"
-                aria-label="Ouvrir le menu">
-                <span></span><span></span><span></span>
-            </button>
+            <div class="header-actions">
+                @include('partials.lova-launcher')
+                <a href="#" class="btn-rdv header-cta" @click.prevent="contactOpen = true">Prendre rendez-vous</a>
+                <button type="button" class="menu-toggle" @click="menuOpen = !menuOpen" :aria-expanded="menuOpen"
+                    aria-label="Ouvrir le menu">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
         </div>
     </header>
 
@@ -195,6 +198,15 @@
                 <a href="{{ route('qui-suis-je') }}">Qui suis-je</a>
                 <a href="{{ route('qui-suis-je') }}#certifications">Certifications</a>
                 <a href="{{ route('blog.index') }}">Blog</a>
+            </div>
+            <div class="footer-col">
+                <h4>Applications Lova</h4>
+                @php $footerApps = ($lovaNavApps ?? collect())->filter(fn ($app) => $app->isAvailable()); @endphp
+                @forelse ($footerApps as $app)
+                    <a href="{{ $app->url }}" target="_blank" rel="noopener">{{ $app->name }}</a>
+                @empty
+                    <a href="{{ route('home') }}#applications">Découvrir les applications</a>
+                @endforelse
             </div>
             <div class="footer-col">
                 <h4>Contact</h4>

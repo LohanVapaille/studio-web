@@ -1,0 +1,190 @@
+@use "../variables" as v;
+
+// ---------- Lanceur d'applications Lova (header) ----------
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.lova-launcher {
+    position: relative;
+}
+
+.lova-launcher-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border: 1px solid v.$glass-border;
+    border-radius: 12px;
+    background: v.$glass;
+    box-shadow: v.$shadow;
+    color: v.$text-muted;
+    cursor: pointer;
+    transition:
+        color 0.2s ease,
+        background 0.2s ease;
+
+    &:hover,
+    &[aria-expanded="true"] {
+        color: v.$indigo;
+        background: rgba(67, 56, 202, 0.06);
+    }
+
+    &:focus-visible {
+        outline: 2px solid v.$indigo-light;
+        outline-offset: 2px;
+    }
+}
+
+.lova-launcher-panel {
+    position: absolute;
+    top: calc(100% + 12px);
+    right: 0;
+    z-index: 110;
+    width: 340px;
+    padding: 16px;
+    background: rgba(255, 255, 255, 0.97);
+    border: 1px solid v.$glass-border;
+    border-radius: v.$radius;
+    box-shadow: 0 20px 50px rgba(27, 27, 47, 0.14);
+}
+
+.lova-launcher-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid rgba(67, 56, 202, 0.08);
+
+    img {
+        width: 32px;
+        height: 32px;
+        border-radius: 6px;
+    }
+
+    strong {
+        display: block;
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 0.95rem;
+        color: v.$text;
+    }
+
+    span {
+        font-size: 0.8rem;
+        color: v.$text-muted;
+    }
+}
+
+.lova-launcher-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    max-height: min(60vh, 420px);
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lova-launcher-app {
+    --app-color: #{v.$indigo};
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    height: 100%;
+    padding: 10px 4px;
+    border-radius: 14px;
+    text-align: center;
+    color: v.$text;
+    transition: background 0.2s ease;
+
+    &:is(a):hover,
+    &:is(a):focus-visible {
+        background: rgba(67, 56, 202, 0.06);
+    }
+
+    &.is-soon {
+        opacity: 0.55;
+        cursor: default;
+    }
+}
+
+.lova-launcher-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    margin-bottom: 2px;
+    border-radius: 14px;
+    overflow: hidden;
+    background: linear-gradient(145deg, var(--app-color), color-mix(in srgb, var(--app-color) 60%, #000));
+    color: #fff;
+    font-family: "Space Grotesk", sans-serif;
+    font-weight: 700;
+    font-size: 1rem;
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+}
+
+.lova-launcher-name {
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.lova-launcher-meta {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.7rem;
+    line-height: 1.25;
+    color: v.$text-muted;
+}
+
+.lova-launcher-empty {
+    padding: 12px 4px;
+    font-size: 0.85rem;
+    color: v.$text-muted;
+    text-align: center;
+}
+
+.lova-launcher-foot {
+    display: block;
+    margin-top: 8px;
+    padding: 10px 12px 2px;
+    border-top: 1px solid rgba(67, 56, 202, 0.08);
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: v.$indigo;
+    text-align: center;
+
+    &:hover {
+        color: v.$indigo-light;
+    }
+}
+
+// Mobile : le panneau occupe la largeur de l'écran, sous le header
+@media (max-width: 520px) {
+    .lova-launcher {
+        position: static;
+    }
+
+    .lova-launcher-panel {
+        top: 100%;
+        left: 12px;
+        right: 12px;
+        width: auto;
+    }
+}

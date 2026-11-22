@@ -13,7 +13,8 @@ use App\Http\Controllers\ProjectController;
 Route::get('/', function () {
     $featuredProjects = Project::onLovaweb()->where('is_featured', true)->ordered()->take(3)->get();
     $reviews = Review::published()->get();
-    $lovaApps = LovaApp::visible()->get();
+    // On est déjà sur Lovaweb : sa carte n'a pas sa place dans la vitrine (elle reste dans le lanceur du header).
+    $lovaApps = LovaApp::visible()->where('slug', '!=', 'lovaweb')->get();
     // Les apps Lova passent devant les projets clients dès qu'au moins une est utilisable :
     // une rangée de « Bientôt » en haut de page ferait projet inachevé.
     $appsFirst = $lovaApps->contains(fn (LovaApp $app) => $app->isAvailable());
