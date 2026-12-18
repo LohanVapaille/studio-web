@@ -3,7 +3,6 @@
 namespace App\Filament\Pages\Budget;
 
 use App\Enums\BudgetType;
-use App\Models\BudgetTransaction;
 use App\Services\BudgetRecurrenceService;
 use App\Services\BudgetSummaryService;
 use BackedEnum;
@@ -16,7 +15,7 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use UnitEnum;
 
-/** Dépenses (et revenus) par catégorie, mois par mois, sur une année. */
+/** Dépenses du mois par catégorie face au budget, puis vue annuelle catégories × mois. */
 class BudgetStatistics extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTableCells;
@@ -34,24 +33,52 @@ class BudgetStatistics extends Page
     protected string $view = 'filament.pages.budget.statistics';
 
     #[Url]
+    public ?string $month = null;
+
+    /** Ancien lien « ?year=2026 » : ouvre le mois en cours (ou décembre pour une année passée). */
+    #[Url]
     public ?int $year = null;
 
     public function mount(BudgetRecurrenceService $recurrences): void
     {
-        $current = (int) CarbonImmutable::today()->year;
-        $this->year = $this->year && $this->year >= 2000 && $this->year <= $current + 1 ? $this->year : $current;
+        $today = CarbonImmutable::today();
+
+        if (! $this->month && $this->year && $this->year >= 2000 && $this->year < $today->year) {
+            $this->month = $this->year . '-12';
+        }
+
+        $this->month = BudgetSummaryService::normalizeMonth($this->month);
+        $this->year = (int) substr($this->month, 0, 4);
         $recurrences->generateDue();
     }
 
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Année ' . $this->year;
+        return ucfirst(BudgetSummaryService::monthLabel($this->month)) . ' · vue annuelle ' . $this->year;
     }
 
     #[On('budget-updated')]
     public function refreshFigures(): void
     {
-        unset($this->expenses, $this->incomes);
+        unset($this->breakdown, $this->expenses, $this->incomes);
+    }
+
+    #[Computed]
+    public function breakdown(): array
+    {
+        return app(BudgetSummaryService::class)->expenseBreakdown($this->month);
+    }
+
+    /** @return array<string, string> */
+    #[Computed]
+    public function monthOptions(): array
+    {
+        return BudgetSummaryService::monthOptions($this->month);
+    }
+
+    public function operationsUrl(array $filters = []): string
+    {
+        return BudgetOperationsLink::make(['month' => $this->month, 'type' => 'depense', ...$filters]);
     }
 
     #[Computed]
@@ -64,15 +91,5 @@ class BudgetStatistics extends Page
     public function incomes(): array
     {
         return app(BudgetSummaryService::class)->categoryMatrix($this->year, BudgetType::Revenu);
-    }
-
-    /** @return list<int> */
-    #[Computed]
-    public function years(): array
-    {
-        $first = BudgetTransaction::min('date');
-        $start = $first ? (int) CarbonImmutable::parse($first)->year : (int) CarbonImmutable::today()->year;
-
-        return range(max((int) CarbonImmutable::today()->year, $this->year), min($start, $this->year));
     }
 }

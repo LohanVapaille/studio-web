@@ -1,4 +1,4 @@
-{{-- Tableau catégories × mois. $matrix (BudgetSummaryService::categoryMatrix), $withBudget (bool), $caption --}}
+{{-- Tableau catégories × mois. $matrix (BudgetSummaryService::categoryMatrix), $withBudget (bool), $caption, $selected (mois « Y-m » mis en avant, optionnel) --}}
 @php use App\Support\Money; @endphp
 <div class="bdg-table-wrap">
     <table class="bdg-table bdg-matrix">
@@ -7,7 +7,9 @@
             <tr>
                 <th scope="col">Catégorie</th>
                 @foreach ($matrix['months'] as $m)
-                    <th scope="col">{{ $m['label'] }}</th>
+                    <th scope="col" @if (($selected ?? null) === $m['month']) class="is-selected" aria-current="true" @endif>
+                        <a href="{{ request()->url() }}?month={{ $m['month'] }}">{{ $m['label'] }}</a>
+                    </th>
                 @endforeach
                 <th scope="col">Total</th>
                 <th scope="col">Moy. / mois</th>

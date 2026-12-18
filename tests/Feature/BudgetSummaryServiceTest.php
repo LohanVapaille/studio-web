@@ -19,13 +19,13 @@ use Tests\TestCase;
 /**
  * Mois d'exemple (novembre 2026), données fictives :
  *   Comptes : Courant 100 €, Livret 1 000 €
- *   + Salaire 1 212 (courant)            + Intérêts 20 (livret)
+ *   + Salaire 1 500 (courant)            + Intérêts 20 (livret)
  *   − Transport 74,50 / Repas 25,30 (courant)   − Divers 50 payé depuis le livret
  *   Virement courant → livret 300, livret → courant 100
  *   Une dépense de 999 supprimée (ignorée)
  *
- * Attendu : revenus 1 232 · dépenses 149,80 · épargne 20 − 50 + 300 − 100 = 170 · reste 912,20
- *           Soldes : courant 1 012,20 · livret 1 170
+ * Attendu : revenus 1 520 · dépenses 149,80 · épargne 20 − 50 + 300 − 100 = 170 · reste 1 200,20
+ *           Soldes : courant 1 300,20 · livret 1 170
  */
 class BudgetSummaryServiceTest extends TestCase
 {
@@ -192,6 +192,35 @@ class BudgetSummaryServiceTest extends TestCase
         $this->assertSame(2, $suggestions[0]['count']);
         $this->assertSame($this->livret->id, $suggestions[0]['accountId']); // dernière utilisation
         $this->assertSame($this->transport->id, $suggestions[0]['categoryId']);
+    }
+
+    public function test_depenses_du_mois_face_au_budget(): void
+    {
+        $this->tx('2026-12-03', 'depense', 'Essence', 40, $this->courant, $this->transport);
+        $this->tx('2026-12-04', 'depense', 'Burger', 30, $this->courant, $this->repas);
+
+        $b = $this->service()->expenseBreakdown('2026-12');
+
+        $this->assertSame('décembre 2026', $b['label']);
+        $this->assertEqualsWithDelta(70, $b['total'], 0.001);
+        $this->assertEqualsWithDelta(290, $b['budget'], 0.001);
+        $this->assertSame('ok', $b['status']);
+        $this->assertEqualsWithDelta(149.80, $b['previousTotal'], 0.001); // la dépense supprimée n'est pas comptée
+        $this->assertEqualsWithDelta(-79.80, $b['delta'], 0.001);
+        $this->assertSame(1, $b['overCount']);
+
+        // Triées par montant ; une catégorie budgétée sans dépense reste visible
+        $this->assertSame(['Transport', 'Repas', 'Divers'], array_column($b['rows'], 'name'));
+        [$transport, $repas, $divers] = $b['rows'];
+
+        $this->assertSame('over', $repas['status']);
+        $this->assertEqualsWithDelta(-10, $repas['remaining'], 0.001);
+        $this->assertEqualsWithDelta(4.70, $repas['delta'], 0.001);
+        $this->assertSame(1, $repas['count']);
+        $this->assertEqualsWithDelta(-34.50, $transport['delta'], 0.001);
+        $this->assertEqualsWithDelta(40 / 70, $transport['share'], 0.0001);
+        $this->assertSame(0, $divers['count']);
+        $this->assertEqualsWithDelta(60, $divers['remaining'], 0.001);
     }
 
     public function test_formatage_francais(): void

@@ -3,7 +3,6 @@
 namespace App\Filament\Pages\Budget;
 
 use App\Models\BudgetRecurrence;
-use App\Models\BudgetTransaction;
 use App\Services\BudgetRecurrenceService;
 use App\Services\BudgetSummaryService;
 use BackedEnum;
@@ -69,17 +68,7 @@ class BudgetDashboard extends Page
     #[Computed]
     public function monthOptions(): array
     {
-        $first = BudgetTransaction::min('date');
-        $start = CarbonImmutable::parse($first ?? 'today')->startOfMonth();
-        $end = max(CarbonImmutable::today()->startOfMonth(), BudgetSummaryService::monthStart($this->month));
-        $start = min($start, BudgetSummaryService::monthStart($this->month));
-        $options = [];
-
-        for ($m = $end; $m >= $start; $m = $m->subMonth()) {
-            $options[$m->format('Y-m')] = ucfirst(BudgetSummaryService::monthLabel($m->format('Y-m')));
-        }
-
-        return $options;
+        return BudgetSummaryService::monthOptions($this->month);
     }
 
     /** Après un ajout / une annulation depuis la modale « + » : chiffres recalculés. */

@@ -50,8 +50,15 @@ class BudgetSettingsTest extends TestCase
         $this->get('/admin/budget/comptes')->assertOk()->assertSee('Livret Jeune')->assertSee("2\u{202F}000,00\u{00A0}€", false);
         $this->get('/admin/budget/recurrences')->assertOk()->assertSee('Claude Pro')->assertSee('Tous les mois le 5');
         $this->get('/admin/budget/parametres')->assertOk()->assertSee('Objectif d');
-        $this->get('/admin/budget/statistiques')->assertOk()->assertSee('Dépenses par catégorie')->assertSee('budget dépassé');
-        $this->get('/admin/budget/statistiques?year=1990')->assertOk()->assertSee('Année 2026');
+        $this->get('/admin/budget/statistiques')->assertOk()
+            ->assertSee('Dépenses de décembre 2026')
+            ->assertSee('Catégories dépassées')
+            ->assertSee('dépassé de 40,00', false) // Transport : 250 / 210
+            ->assertSee('Dépenses par catégorie · 2026')
+            ->assertSee('budget dépassé');
+        $this->get('/admin/budget/statistiques?month=2026-11')->assertOk()->assertSee('Dépenses de novembre 2026')->assertSee('✓ aucune');
+        $this->get('/admin/budget/statistiques?year=2025')->assertOk()->assertSee('Dépenses de décembre 2025');
+        $this->get('/admin/budget/statistiques?month=nimporte')->assertOk()->assertSee('Dépenses de décembre 2026');
     }
 
     public function test_solde_actuel_des_comptes(): void

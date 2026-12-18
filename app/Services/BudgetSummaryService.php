@@ -137,6 +137,91 @@ class BudgetSummaryService
     }
 
     /**
+     * Mois proposés dans les sélecteurs : du mois en cours (ou du mois affiché s'il est plus loin)
+     * jusqu'à la première opération, du plus récent au plus ancien.
+     *
+     * @return array<string, string> « 2026-12 » => « Décembre 2026 »
+     */
+    public static function monthOptions(string $selected): array
+    {
+        $first = BudgetTransaction::min('date');
+        $selectedStart = self::monthStart($selected);
+        $start = min(CarbonImmutable::parse($first ?? 'today')->startOfMonth(), $selectedStart);
+        $end = max(CarbonImmutable::today()->startOfMonth(), $selectedStart);
+        $options = [];
+
+        for ($m = $end; $m >= $start; $m = $m->subMonth()) {
+            $options[$m->format('Y-m')] = ucfirst(self::monthLabel($m->format('Y-m')));
+        }
+
+        return $options;
+    }
+
+    /**
+     * Dépenses d'un mois par catégorie, face au budget et au mois précédent (page Statistiques).
+     */
+    public function expenseBreakdown(string $month): array
+    {
+        $summary = $this->month($month);
+        $previousMonth = $summary['prev'];
+
+        $byCategory = fn (string $m, string $aggregate) => BudgetTransaction::inMonth($m)
+            ->where('type', BudgetType::Depense->value)
+            ->selectRaw('COALESCE(budget_category_id, 0) as category_key, ' . $aggregate . ' as value')
+            ->groupBy('category_key')
+            ->pluck('value', 'category_key');
+
+        $previous = $byCategory($previousMonth, 'SUM(amount)');
+        $counts = $byCategory($month, 'COUNT(*)');
+        $total = $summary['expense'];
+
+        $rows = collect($summary['categories'])
+            ->where('type', BudgetType::Depense->value)
+            ->map(function (array $c) use ($previous, $counts, $total) {
+                $key = $c['id'] ?? 0;
+                $before = round((float) ($previous[$key] ?? 0), 2);
+
+                return [
+                    ...$c,
+                    'previous' => $before,
+                    'delta' => round($c['spent'] - $before, 2),
+                    'count' => (int) ($counts[$key] ?? 0),
+                    'share' => $total > 0 ? $c['spent'] / $total : null,
+                ];
+            })
+            // Les catégories sans dépense ni budget n'apprennent rien
+            ->filter(fn (array $c) => $c['spent'] > 0 || $c['planned'] > 0 || $c['budget'] !== null)
+            ->sortBy([['spent', 'desc'], ['budget', 'desc']])
+            ->values();
+
+        $previousTotal = round((float) $previous->sum(), 2);
+
+        return [
+            'month' => $summary['month'],
+            'label' => $summary['label'],
+            'prev' => $summary['prev'],
+            'next' => $summary['next'],
+            'isCurrent' => $summary['isCurrent'],
+            'total' => $total,
+            'budget' => $summary['budget'],
+            'ratio' => $summary['budgetRatio'],
+            'status' => match (true) {
+                $summary['budgetRatio'] === null => 'none',
+                $summary['budgetRatio'] > 1 => 'over',
+                $summary['budgetRatio'] >= 0.8 => 'warn',
+                default => 'ok',
+            },
+            'planned' => $summary['pendingExpense'],
+            'previousTotal' => $previousTotal,
+            'previousLabel' => self::monthLabel($previousMonth),
+            'delta' => round($total - $previousTotal, 2),
+            'overCount' => $rows->where('status', 'over')->count(),
+            'warnCount' => $rows->where('status', 'warn')->count(),
+            'rows' => $rows->all(),
+        ];
+    }
+
+    /**
      * Depuis le début : cumuls, soldes par compte, épargne totale, solde estimé.
      */
     public function overall(): array
