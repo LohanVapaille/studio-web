@@ -1,0 +1,42 @@
+// Budget perso : uniquement des tokens existants (thème admin-glass + gris Filament),
+// plus les 3 couleurs sémantiques ci-dessous.
+@use "../variables" as site;
+
+// Couleurs sémantiques (palette vérifiée : daltonisme + contraste ≥ 3:1 sur blanc).
+// « mark » = barres, pastilles ; « ink » = texte (contraste AA sur fond clair).
+$income: #0d9488;
+$income-ink: #0f766e;
+$expense: #e11d48;
+$expense-ink: #be123c;
+$savings: #2563eb;
+$savings-ink: #1d4ed8;
+
+// Le reste à vivre reprend l'indigo de la charte du site.
+$rest-ink: site.$indigo;
+
+// Raccourcis vers le thème admin (public/css/admin-glass.css) et Filament.
+$surface: var(--glass-bg-solid); // quasi opaque : jamais de flou derrière un montant
+$edge: var(--glass-edge);
+$shadow: var(--glass-shadow);
+$radius: var(--glass-radius);
+$accent-ink: var(--accent-ink);
+$text: var(--gray-950);
+$text-muted: var(--gray-600);
+$line: var(--gray-200);
+$warn: var(--warning-600);
+$warn-ink: var(--warning-700);
+
+@mixin card {
+    background-color: $surface;
+    border-radius: $radius;
+    box-shadow: inset 0 1px 0 var(--glass-border), $shadow, 0 0 0 1px $edge;
+}
+
+@mixin focus-ring {
+    outline: 2px solid $accent-ink;
+    outline-offset: 2px;
+}
+
+@mixin tabular {
+    font-variant-numeric: tabular-nums;
+}

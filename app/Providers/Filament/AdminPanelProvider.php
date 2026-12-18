@@ -2,6 +2,8 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Budget\BudgetAssets;
+use App\Http\Controllers\Admin\BudgetApiController;
 use App\Http\Middleware\SetAdminLocale;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
@@ -20,6 +22,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -40,11 +43,14 @@ class AdminPanelProvider extends PanelProvider
                     ->url(fn (): string => route('home'))
                     ->sort(-1),
             ])
-            ->navigationGroups(['Contact', 'Portfolio', 'Lova', 'Contenu', 'Comptabilité'])
+            ->navigationGroups(['Contact', 'Portfolio', 'Lova', 'Contenu', 'Comptabilité', 'Budget perso'])
             // Icônes Boxicons des caractéristiques de projet (aperçu dans le back-office)
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => '<link rel="stylesheet" href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css">')
             // Thème clair glassmorphism (public/css/admin-glass.css)
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => '<link rel="stylesheet" href="' . asset('css/admin-glass.css') . '?v=' . @filemtime(public_path('css/admin-glass.css')) . '">')
+            // Budget perso : styles + composants Alpine (resources/css/admin, resources/js/admin)
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => BudgetAssets::head())
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => BudgetAssets::fab())
             ->darkMode(false)
             ->sidebarWidth('16rem')
             ->brandName('Lovaweb')
@@ -73,6 +79,14 @@ class AdminPanelProvider extends PanelProvider
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
             ])
+            // Budget perso : endpoints JSON de l'ajout rapide, protégés par l'auth du panel
+            ->authenticatedRoutes(function () {
+                Route::prefix('budget/api')->name('budget.api.')->controller(BudgetApiController::class)->group(function () {
+                    Route::get('state', 'state')->name('state');
+                    Route::post('transactions', 'store')->name('store');
+                    Route::delete('transactions/{transaction}', 'destroy')->name('destroy');
+                });
+            })
             ->authMiddleware([
                 Authenticate::class,
             ]);

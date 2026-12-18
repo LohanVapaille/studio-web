@@ -1,0 +1,4 @@
+// Back-office : module « Budget perso ». Chargé uniquement sur les pages du budget,
+// après admin-glass.css dont il réutilise les variables (--glass-*, --accent-ink).
+@use "budget-dashboard";
+@use "budget-quick-add";
