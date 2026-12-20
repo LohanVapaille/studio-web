@@ -1,0 +1,55 @@
+services:
+  app:
+    build: .
+    image: lovaweb-app
+    container_name: lovaweb
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8000}:80"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_URL: ${APP_URL:-http://localhost:8000}
+      DB_CONNECTION: mariadb
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-vapaille_lovaweb}
+      DB_USERNAME: ${DB_USERNAME:-lovaweb}
+      DB_PASSWORD: ${DB_PASSWORD:-lovaweb}
+      LOG_CHANNEL: stderr
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - app-data:/var/www/data            # APP_KEY
+      - app-storage:/var/www/html/storage # fichiers, logs
+      - app-uploads:/var/www/html/public/uploads # images uploadées via Filament
+
+  db:
+    image: mariadb:11.4
+    container_name: lovaweb-db
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_DATABASE:-vapaille_lovaweb}
+      MARIADB_USER: ${DB_USERNAME:-lovaweb}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-lovaweb}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+    ports:
+      - "${DB_FORWARD_PORT:-3307}:3306"   # accès depuis le Mac (TablePlus, etc.)
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro # *.sql importés au 1er démarrage
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  app-data:
+  app-storage:
+  app-uploads:
+  db-data:
