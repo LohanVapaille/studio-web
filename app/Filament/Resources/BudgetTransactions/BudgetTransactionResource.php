@@ -185,6 +185,7 @@ class BudgetTransactionResource extends Resource
                     ->icon(fn (BudgetTransaction $record) => $record->is_approx_date ? 'heroicon-m-question-mark-circle' : null)
                     ->iconPosition('after')
                     ->tooltip(fn (BudgetTransaction $record) => $record->is_approx_date ? 'Date approximative' : null)
+                    ->visibleFrom('md') // le jour est déjà dans l'en-tête du groupe
                     ->toggleable(),
 
                 TextColumn::make('label')
@@ -206,6 +207,7 @@ class BudgetTransactionResource extends Resource
                     ->formatStateUsing(fn ($state, BudgetTransaction $record) => $record->type === BudgetType::Virement
                         ? ($record->account?->name ?? '?') . ' → ' . ($record->toAccount?->name ?? '?')
                         : $state)
+                    ->visibleFrom('lg')
                     ->toggleable(),
 
                 TextColumn::make('amount')
@@ -259,8 +261,11 @@ class BudgetTransactionResource extends Resource
                     ->label('Supprimées'),
             ])
             ->filtersFormColumns(2)
+            // Actions en icônes (libellé en infobulle) : la ligne tient sur un écran de téléphone
             ->recordActions([
                 EditAction::make()
+                    ->iconButton()
+                    ->tooltip('Modifier')
                     ->modalWidth('2xl')
                     ->mutateDataUsing(function (array $data) {
                         if (($data['type'] ?? null) !== BudgetType::Virement->value) {
@@ -271,9 +276,9 @@ class BudgetTransactionResource extends Resource
 
                         return $data;
                     }),
-                DeleteAction::make(),
-                RestoreAction::make(),
-                ForceDeleteAction::make(),
+                DeleteAction::make()->iconButton()->tooltip('Supprimer'),
+                RestoreAction::make()->iconButton()->tooltip('Restaurer'),
+                ForceDeleteAction::make()->iconButton()->tooltip('Supprimer définitivement'),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

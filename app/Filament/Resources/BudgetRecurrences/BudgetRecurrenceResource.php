@@ -161,7 +161,8 @@ class BudgetRecurrenceResource extends Resource
                     ->formatStateUsing(fn ($state, BudgetRecurrence $record) => Money::eur($record->type === BudgetType::Depense ? -$state : $state, signed: $record->type === BudgetType::Revenu))
                     ->color(fn (BudgetRecurrence $record) => $record->type->color()),
                 TextColumn::make('frequency_label')
-                    ->label('Quand'),
+                    ->label('Quand')
+                    ->visibleFrom('md'),
                 TextColumn::make('next')
                     ->label('Prochaine')
                     ->state(function (BudgetRecurrence $record) {
@@ -170,15 +171,20 @@ class BudgetRecurrenceResource extends Resource
 
                         return $next?->format('d/m/Y');
                     })
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    ->visibleFrom('sm'),
                 ToggleColumn::make('auto_create')
                     ->label('Auto')
-                    ->tooltip('Enregistrée automatiquement le jour J'),
+                    ->tooltip('Enregistrée automatiquement le jour J')
+                    ->visibleFrom('lg'),
                 ToggleColumn::make('is_active')
-                    ->label('Active'),
+                    ->label('Active')
+                    ->visibleFrom('sm'),
             ])
             ->recordActions([
                 EditAction::make()
+                    ->iconButton()
+                    ->tooltip('Modifier')
                     ->mutateDataUsing(function (array $data) {
                         if (self::typeValue($data['type'] ?? null) !== BudgetType::Virement->value) {
                             $data['to_budget_account_id'] = null;
@@ -190,6 +196,8 @@ class BudgetRecurrenceResource extends Resource
                     })
                     ->after(fn () => app(BudgetRecurrenceService::class)->generateDue()),
                 DeleteAction::make()
+                    ->iconButton()
+                    ->tooltip('Supprimer')
                     ->modalDescription('Les opérations déjà enregistrées sont conservées.'),
             ]);
     }

@@ -96,9 +96,11 @@ class BudgetAccountResource extends Resource
                     ->label('Type')
                     ->badge()
                     ->formatStateUsing(fn (BudgetAccountKind $state) => $state->label())
-                    ->color(fn (BudgetAccountKind $state) => $state->isSavings() ? 'info' : 'gray'),
+                    ->color(fn (BudgetAccountKind $state) => $state->isSavings() ? 'info' : 'gray')
+                    ->visibleFrom('md'),
                 TextColumn::make('initial_balance')
                     ->label('Solde de départ')
+                    ->visibleFrom('lg')
                     ->alignEnd()
                     ->formatStateUsing(fn ($state) => Money::eur($state)),
                 TextColumn::make('balance')
@@ -113,11 +115,14 @@ class BudgetAccountResource extends Resource
                     ->boolean()
                     ->trueIcon('heroicon-s-star')
                     ->falseIcon('heroicon-o-minus')
-                    ->alignCenter(),
+                    ->alignCenter()
+                    ->visibleFrom('md'),
             ])
             ->recordActions([
                 Action::make('setBalance')
+                    ->iconButton()
                     ->label('Corriger le solde')
+                    ->tooltip('Corriger le solde')
                     ->icon('heroicon-o-scale')
                     ->color('gray')
                     ->modalDescription('Indique le solde affiché par ta banque aujourd\'hui : le solde de départ est recalé, les opérations ne bougent pas.')
@@ -134,14 +139,17 @@ class BudgetAccountResource extends Resource
                         app(BudgetSummaryService::class)->setCurrentBalance($record, (float) $data['balance']);
                         Notification::make()->title('Solde de « ' . $record->name . ' » mis à jour')->success()->send();
                     }),
-                EditAction::make(),
+                EditAction::make()->iconButton()->tooltip('Modifier'),
                 Action::make('archive')
+                    ->iconButton()
                     ->label(fn (BudgetAccount $record) => $record->archived_at ? 'Réactiver' : 'Archiver')
                     ->icon(fn (BudgetAccount $record) => $record->archived_at ? 'heroicon-o-arrow-uturn-left' : 'heroicon-o-archive-box')
                     ->color('gray')
-                    ->tooltip('Un compte archivé disparaît du formulaire mais garde ses opérations')
+                    ->tooltip(fn (BudgetAccount $record) => ($record->archived_at ? 'Réactiver' : 'Archiver') . ' : un compte archivé disparaît du formulaire mais garde ses opérations')
                     ->action(fn (BudgetAccount $record) => $record->update(['archived_at' => $record->archived_at ? null : now()])),
                 DeleteAction::make()
+                    ->iconButton()
+                    ->tooltip('Supprimer')
                     ->modalDescription('Les opérations de ce compte resteront, sans compte. Préfère « Archiver » si le compte a servi.'),
             ]);
     }

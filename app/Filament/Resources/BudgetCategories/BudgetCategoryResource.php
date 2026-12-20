@@ -105,7 +105,8 @@ class BudgetCategoryResource extends Resource
                     ->alignEnd(),
                 TextColumn::make('transactions_count')
                     ->label('Opérations')
-                    ->alignEnd(),
+                    ->alignEnd()
+                    ->visibleFrom('sm'),
             ])
             ->filters([
                 SelectFilter::make('type')->label('Type')->options([BudgetType::Depense->value => 'Dépense', BudgetType::Revenu->value => 'Revenu']),
@@ -121,14 +122,17 @@ class BudgetCategoryResource extends Resource
                     ),
             ])
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()->iconButton()->tooltip('Modifier'),
                 Action::make('archive')
+                    ->iconButton()
                     ->label(fn (BudgetCategory $record) => $record->archived_at ? 'Réactiver' : 'Archiver')
                     ->icon(fn (BudgetCategory $record) => $record->archived_at ? 'heroicon-o-arrow-uturn-left' : 'heroicon-o-archive-box')
                     ->color('gray')
-                    ->tooltip('Une catégorie archivée disparaît du formulaire mais reste sur les anciennes opérations')
+                    ->tooltip(fn (BudgetCategory $record) => ($record->archived_at ? 'Réactiver' : 'Archiver') . ' : une catégorie archivée disparaît du formulaire mais reste sur les anciennes opérations')
                     ->action(fn (BudgetCategory $record) => $record->update(['archived_at' => $record->archived_at ? null : now()])),
                 DeleteAction::make()
+                    ->iconButton()
+                    ->tooltip('Supprimer')
                     ->modalDescription(fn (BudgetCategory $record) => $record->transactions_count
                         ? "{$record->transactions_count} opération(s) passeront en « Sans catégorie ». Archiver la catégorie les garde intactes."
                         : null),

@@ -98,6 +98,18 @@ html .fi-sidebar {
     box-shadow: 1px 0 0 var(--glass-edge);
 }
 
+/* Mobile / tablette (< lg) : la sidebar s'ouvre en tiroir par-dessus l'overlay sombre de
+   Filament. Translucide, elle floutait cet overlay et paraissait grisée : on la rend opaque. */
+@media (max-width: 1023.98px) {
+    html .fi-sidebar::before {
+        background-color: rgba(248, 252, 253, 0.97);
+    }
+
+    html .fi-sidebar {
+        box-shadow: 1px 0 0 var(--glass-edge), 12px 0 40px -12px rgba(8, 51, 68, 0.35);
+    }
+}
+
 html .fi-body-has-topbar .fi-sidebar-header {
     box-shadow: 0 1px 0 var(--glass-edge);
 }
