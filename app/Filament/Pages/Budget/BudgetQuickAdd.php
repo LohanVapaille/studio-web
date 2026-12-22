@@ -18,7 +18,7 @@ class BudgetQuickAdd extends Page
 
     protected static ?string $navigationLabel = 'Ajouter';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $slug = 'budget/ajouter';
 

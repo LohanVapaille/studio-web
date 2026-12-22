@@ -2,20 +2,21 @@
 
 namespace App\Filament\Pages\Budget;
 
-use App\Enums\BudgetType;
 use App\Services\BudgetRecurrenceService;
 use App\Services\BudgetSummaryService;
+use App\Services\BudgetViewData;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Contracts\Support\Htmlable;
-use Livewire\Attributes\Computed;
-use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use UnitEnum;
 
-/** Dépenses du mois par catégorie face au budget, puis vue annuelle catégories × mois. */
+/**
+ * Statistiques du budget, en vue React (resources/js/admin/budget-app/views/Statistics.jsx) :
+ * onglet « Budget » (mois face au budget, vue annuelle catégories × mois) et onglet « Répartition » (donuts).
+ * L'onglet (?tab=) et la période (?period=) sont lus par la vue React.
+ */
 class BudgetStatistics extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTableCells;
@@ -24,7 +25,7 @@ class BudgetStatistics extends Page
 
     protected static ?string $navigationLabel = 'Statistiques';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $slug = 'budget/statistiques';
 
@@ -52,44 +53,8 @@ class BudgetStatistics extends Page
         $recurrences->generateDue();
     }
 
-    public function getSubheading(): string|Htmlable|null
+    public function props(): string
     {
-        return ucfirst(BudgetSummaryService::monthLabel($this->month)) . ' · vue annuelle ' . $this->year;
-    }
-
-    #[On('budget-updated')]
-    public function refreshFigures(): void
-    {
-        unset($this->breakdown, $this->expenses, $this->incomes);
-    }
-
-    #[Computed]
-    public function breakdown(): array
-    {
-        return app(BudgetSummaryService::class)->expenseBreakdown($this->month);
-    }
-
-    /** @return array<string, string> */
-    #[Computed]
-    public function monthOptions(): array
-    {
-        return BudgetSummaryService::monthOptions($this->month);
-    }
-
-    public function operationsUrl(array $filters = []): string
-    {
-        return BudgetOperationsLink::make(['month' => $this->month, 'type' => 'depense', ...$filters]);
-    }
-
-    #[Computed]
-    public function expenses(): array
-    {
-        return app(BudgetSummaryService::class)->categoryMatrix($this->year, BudgetType::Depense);
-    }
-
-    #[Computed]
-    public function incomes(): array
-    {
-        return app(BudgetSummaryService::class)->categoryMatrix($this->year, BudgetType::Revenu);
+        return BudgetAssets::props(app(BudgetViewData::class)->statistics($this->month));
     }
 }

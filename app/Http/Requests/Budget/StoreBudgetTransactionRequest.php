@@ -25,6 +25,7 @@ class StoreBudgetTransactionRequest extends FormRequest
             'amount' => $amount ?? $this->input('amount'), // virgule acceptée
             'label' => is_string($this->input('label')) ? trim($this->input('label')) : $this->input('label'),
             'budget_category_id' => $this->input('budget_category_id') ?: null,
+            'budget_project_id' => $this->input('budget_project_id') ?: null,
             'to_budget_account_id' => $this->input('type') === BudgetType::Virement->value ? ($this->input('to_budget_account_id') ?: null) : null,
             'note' => $this->filled('note') ? trim((string) $this->input('note')) : null,
         ]);
@@ -52,6 +53,7 @@ class StoreBudgetTransactionRequest extends FormRequest
             'to_budget_account_id' => $type === BudgetType::Virement->value
                 ? ['required', 'integer', 'exists:budget_accounts,id', 'different:budget_account_id']
                 : ['nullable'],
+            'budget_project_id' => ['nullable', 'integer', 'exists:budget_projects,id'],
             'note' => ['nullable', 'string', 'max:2000'],
             'is_approx_date' => ['sometimes', 'boolean'],
         ];
@@ -87,6 +89,7 @@ class StoreBudgetTransactionRequest extends FormRequest
             'budget_category_id' => 'catégorie',
             'budget_account_id' => 'compte',
             'to_budget_account_id' => 'compte de destination',
+            'budget_project_id' => 'projet',
         ];
     }
 

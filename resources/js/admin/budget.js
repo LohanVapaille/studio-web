@@ -40,6 +40,7 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
         // Données de référence
         categories: initial.categories,
         accounts: initial.accounts,
+        projects: initial.projects || [],
         defaultAccountId: initial.defaultAccountId,
         defaultSavingsAccountId: initial.defaultSavingsAccountId,
         suggestions: initial.suggestions,
@@ -52,6 +53,7 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
         amount: "",
         label: "",
         categoryId: "",
+        projectId: "",
         accountId: initial.defaultAccountId,
         toAccountId: initial.defaultSavingsAccountId,
         date: initial.today,
@@ -105,6 +107,7 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
         get liveLine() {
             const c = this.selectedCategory;
             if (this.type !== "depense" || !c || !c.budget) return "";
+            if (this.projectId) return `Rattachée à un projet : hors budget ${c.name}`;
             const spent = this.summary.spentByCategory?.[c.id] ?? 0;
             const amount = this.parsedAmount > 0 ? this.parsedAmount : 0;
             const after = c.budget - spent - amount;
@@ -117,7 +120,7 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
 
         get liveOver() {
             const c = this.selectedCategory;
-            if (!c || !c.budget) return false;
+            if (!c || !c.budget || this.projectId) return false;
             const spent = this.summary.spentByCategory?.[c.id] ?? 0;
             return spent + (this.parsedAmount > 0 ? this.parsedAmount : 0) > c.budget;
         },
@@ -232,6 +235,7 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
                     budget_category_id: this.type === "virement" ? null : this.categoryId || null,
                     budget_account_id: this.accountId,
                     to_budget_account_id: this.type === "virement" ? this.toAccountId : null,
+                    budget_project_id: this.projectId || null,
                     date: this.date,
                     note: this.note || null,
                 });
@@ -287,6 +291,7 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
         /** Les composants Livewire de la page (tableau de bord, liste) se rafraîchissent. */
         notifyPage() {
             window.Livewire?.dispatch("budget-updated");
+            window.dispatchEvent(new CustomEvent("budget:updated")); // vues React du budget
         },
     };
 }

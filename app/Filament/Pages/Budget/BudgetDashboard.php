@@ -2,20 +2,19 @@
 
 namespace App\Filament\Pages\Budget;
 
-use App\Models\BudgetRecurrence;
 use App\Services\BudgetRecurrenceService;
 use App\Services\BudgetSummaryService;
+use App\Services\BudgetViewData;
 use BackedEnum;
-use Carbon\CarbonImmutable;
-use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Contracts\Support\Htmlable;
-use Livewire\Attributes\Computed;
-use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use UnitEnum;
 
+/**
+ * Tableau de bord du budget. L'affichage est une vue React (resources/js/admin/budget-app) :
+ * la page fournit les données du mois demandé, les autres mois arrivent en JSON (BudgetViewController).
+ */
 class BudgetDashboard extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartPie;
@@ -41,57 +40,9 @@ class BudgetDashboard extends Page
         $recurrences->generateDue();
     }
 
-    public function getSubheading(): string|Htmlable|null
+    /** Props initiales de la vue React (JSON). */
+    public function props(): string
     {
-        return BudgetSummaryService::monthLabel($this->month);
-    }
-
-    #[Computed]
-    public function summary(): array
-    {
-        return app(BudgetSummaryService::class)->month($this->month);
-    }
-
-    #[Computed]
-    public function overall(): array
-    {
-        return app(BudgetSummaryService::class)->overall();
-    }
-
-    #[Computed]
-    public function series(): array
-    {
-        return app(BudgetSummaryService::class)->series($this->month, 12);
-    }
-
-    /** Mois proposés dans le sélecteur : de la première opération à aujourd'hui (+ le mois affiché). */
-    #[Computed]
-    public function monthOptions(): array
-    {
-        return BudgetSummaryService::monthOptions($this->month);
-    }
-
-    /** Après un ajout / une annulation depuis la modale « + » : chiffres recalculés. */
-    #[On('budget-updated')]
-    public function refreshFigures(): void
-    {
-        unset($this->summary, $this->overall, $this->series);
-    }
-
-    /** Enregistre maintenant une échéance prévue (prévision ou récurrence pas encore passée). */
-    public function recordPending(int $recurrenceId, string $date, BudgetRecurrenceService $recurrences): void
-    {
-        $recurrence = BudgetRecurrence::findOrFail($recurrenceId);
-        $recurrences->record($recurrence, CarbonImmutable::parse($date));
-
-        $this->refreshFigures();
-        $this->dispatch('budget-updated');
-
-        Notification::make()->title('« ' . $recurrence->label . ' » enregistrée')->success()->send();
-    }
-
-    public function operationsUrl(array $filters = []): string
-    {
-        return BudgetOperationsLink::make(['month' => $this->month, ...$filters]);
+        return BudgetAssets::props(app(BudgetViewData::class)->dashboard($this->month));
     }
 }

@@ -14,7 +14,7 @@ class BudgetTransaction extends Model
 
     protected $fillable = [
         'date', 'type', 'budget_category_id', 'label', 'amount', 'budget_account_id',
-        'to_budget_account_id', 'note', 'is_approx_date', 'budget_recurrence_id', 'import_hash',
+        'to_budget_account_id', 'note', 'is_approx_date', 'budget_recurrence_id', 'budget_project_id', 'import_hash',
     ];
 
     protected function casts(): array
@@ -47,6 +47,12 @@ class BudgetTransaction extends Model
     public function recurrence(): BelongsTo
     {
         return $this->belongsTo(BudgetRecurrence::class, 'budget_recurrence_id');
+    }
+
+    /** Projet (voyage…) : l'opération sort des budgets mensuels de sa catégorie. */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(BudgetProject::class, 'budget_project_id');
     }
 
     public function scopeInMonth(Builder $query, string $month): Builder

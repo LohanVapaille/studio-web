@@ -29,6 +29,9 @@ class BankTransactionResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Comptabilité';
 
+    /** Retirée du menu : seul le budget perso est utilisé. La page reste accessible par son URL. */
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static ?string $modelLabel = 'opération';
 
     protected static ?string $pluralModelLabel = 'opérations';

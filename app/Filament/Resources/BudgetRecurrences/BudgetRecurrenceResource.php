@@ -10,6 +10,7 @@ use App\Models\BudgetAccount;
 use App\Models\BudgetRecurrence;
 use App\Services\BudgetRecurrenceService;
 use App\Support\Money;
+use App\Filament\Clusters\BudgetConfiguration;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\DeleteAction;
@@ -28,7 +29,6 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
-use UnitEnum;
 
 /** Opérations qui reviennent : abonnements (Copilot, Claude…), salaire, virements programmés vers l'épargne. */
 class BudgetRecurrenceResource extends Resource
@@ -37,17 +37,17 @@ class BudgetRecurrenceResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowPath;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Budget perso';
+    protected static ?string $cluster = BudgetConfiguration::class;
 
     protected static ?string $navigationLabel = 'Récurrences';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $modelLabel = 'récurrence';
 
     protected static ?string $pluralModelLabel = 'récurrences';
 
-    protected static ?string $slug = 'budget/recurrences';
+    protected static ?string $slug = 'recurrences';
 
     protected static ?string $recordTitleAttribute = 'label';
 

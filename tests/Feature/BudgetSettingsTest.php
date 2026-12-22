@@ -20,10 +20,12 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Concerns\ReadsBudgetProps;
 use Tests\TestCase;
 
 class BudgetSettingsTest extends TestCase
 {
+    use ReadsBudgetProps;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -47,18 +49,36 @@ class BudgetSettingsTest extends TestCase
             'budget_account_id' => BudgetAccount::defaultAccount()->id]);
 
         $this->get('/admin/budget/categories')->assertOk()->assertSee('Repas & snacks');
-        $this->get('/admin/budget/comptes')->assertOk()->assertSee('Livret Jeune')->assertSee("2\u{202F}000,00\u{00A0}€", false);
-        $this->get('/admin/budget/recurrences')->assertOk()->assertSee('Claude Pro')->assertSee('Tous les mois le 5');
-        $this->get('/admin/budget/parametres')->assertOk()->assertSee('Objectif d');
-        $this->get('/admin/budget/statistiques')->assertOk()
-            ->assertSee('Dépenses de décembre 2026')
-            ->assertSee('Catégories dépassées')
-            ->assertSee('dépassé de 40,00', false) // Transport : 250 / 210
-            ->assertSee('Dépenses par catégorie · 2026')
-            ->assertSee('budget dépassé');
-        $this->get('/admin/budget/statistiques?month=2026-11')->assertOk()->assertSee('Dépenses de novembre 2026')->assertSee('✓ aucune');
-        $this->get('/admin/budget/statistiques?year=2025')->assertOk()->assertSee('Dépenses de décembre 2025');
-        $this->get('/admin/budget/statistiques?month=nimporte')->assertOk()->assertSee('Dépenses de décembre 2026');
+        $this->get('/admin/budget/configuration/comptes')->assertOk()->assertSee('Livret Jeune')->assertSee("2\u{202F}000,00\u{00A0}€", false);
+        $this->get('/admin/budget/configuration/recurrences')->assertOk()->assertSee('Claude Pro')->assertSee('Tous les mois le 5');
+        $this->get('/admin/budget/configuration/parametres')->assertOk()->assertSee('Objectif d');
+        $props = $this->budgetProps($this->get('/admin/budget/statistiques'), 'statistics');
+        $this->assertSame('décembre 2026', $props['breakdown']['label']);
+        $this->assertSame(2026, $props['year']);
+        $transport = collect($props['breakdown']['rows'])->firstWhere('name', 'Transport');
+        $this->assertSame('over', $transport['status']);
+        $this->assertEqualsWithDelta(-40, $transport['remaining'], 0.001); // Transport : 250 / 210
+        $this->assertSame(1, $props['breakdown']['overCount']);
+        $this->assertNotEmpty($props['expenses']['rows']);
+
+        // Répartition : mois et année dans le même envoi (bascule instantanée)
+        $this->assertSame('Transport', $props['distribution']['mois']['depense']['slices'][0]['name']);
+        $this->assertEqualsWithDelta(250, $props['distribution']['mois']['depense']['total'], 0.001);
+        $this->assertArrayHasKey('revenu', $props['distribution']['annee']);
+
+        // Paramètres hérités : ?month=, ?year= (ancien lien), mois invalide
+        $this->assertSame('2026-11', $this->budgetProps($this->get('/admin/budget/statistiques?month=2026-11'), 'statistics')['month']);
+        $this->assertSame('2025-12', $this->budgetProps($this->get('/admin/budget/statistiques?year=2025'), 'statistics')['month']);
+        $this->assertSame('2026-12', $this->budgetProps($this->get('/admin/budget/statistiques?month=nimporte'), 'statistics')['month']);
+        $this->get('/admin/budget/statistiques?tab=repartition&period=annee')->assertOk();
+
+        $this->getJson('/admin/budget/api/views/statistics?month=2026-11')->assertOk()
+            ->assertJsonPath('breakdown.label', 'novembre 2026')
+            ->assertJsonPath('breakdown.overCount', 0);
+
+        // Anciennes adresses de la configuration
+        $this->get('/admin/budget/comptes')->assertRedirect('/admin/budget/configuration/comptes');
+        $this->get('/admin/budget/parametres')->assertRedirect('/admin/budget/configuration/parametres');
     }
 
     public function test_solde_actuel_des_comptes(): void
@@ -67,7 +87,7 @@ class BudgetSettingsTest extends TestCase
             'budget_account_id' => BudgetAccount::where('name', 'Livret A')->value('id'),
             'to_budget_account_id' => BudgetAccount::where('name', 'BoursoBank')->value('id')]);
 
-        $this->get('/admin/budget/comptes')
+        $this->get('/admin/budget/configuration/comptes')
             ->assertSee("1\u{202F}500,00\u{00A0}€", false) // Livret A
             ->assertSee("550,00\u{00A0}€", false); // BoursoBank
     }

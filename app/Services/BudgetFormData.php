@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\BudgetType;
 use App\Models\BudgetAccount;
 use App\Models\BudgetCategory;
+use App\Models\BudgetProject;
 use Carbon\CarbonImmutable;
 
 /** Données du formulaire d'ajout rapide (rendu initial et réponses JSON). */
@@ -29,6 +30,11 @@ class BudgetFormData
                 'id' => $a->id,
                 'name' => $a->name,
                 'isSavings' => $a->isSavings(),
+            ])->values()->all(),
+            'projects' => BudgetProject::active()->ordered()->get()->map(fn (BudgetProject $p) => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'icon' => $p->icon,
             ])->values()->all(),
             'defaultAccountId' => BudgetAccount::defaultAccount()?->id,
             'defaultSavingsAccountId' => $savings?->id,

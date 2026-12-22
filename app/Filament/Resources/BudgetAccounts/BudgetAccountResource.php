@@ -7,6 +7,7 @@ use App\Filament\Resources\BudgetAccounts\Pages\ManageBudgetAccounts;
 use App\Models\BudgetAccount;
 use App\Services\BudgetSummaryService;
 use App\Support\Money;
+use App\Filament\Clusters\BudgetConfiguration;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -21,7 +22,6 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
-use UnitEnum;
 
 class BudgetAccountResource extends Resource
 {
@@ -29,17 +29,17 @@ class BudgetAccountResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingLibrary;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Budget perso';
+    protected static ?string $cluster = BudgetConfiguration::class;
 
     protected static ?string $navigationLabel = 'Comptes';
 
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $modelLabel = 'compte';
 
     protected static ?string $pluralModelLabel = 'comptes';
 
-    protected static ?string $slug = 'budget/comptes';
+    protected static ?string $slug = 'comptes';
 
     protected static ?string $recordTitleAttribute = 'name';
 

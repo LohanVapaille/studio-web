@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\BudgetType;
 use App\Models\BudgetAccount;
 use App\Models\BudgetCategory;
+use App\Models\BudgetProject;
 use App\Models\BudgetSetting;
 use App\Models\BudgetTransaction;
 use App\Support\Money;
@@ -18,6 +19,9 @@ use Illuminate\Support\Collection;
  * (virements entrants − sortants + revenus − dépenses passés sur ces comptes).
  * Le reste à vivre (revenus − dépenses − épargne) est alors exactement la variation des comptes courants.
  *
+ * Projets (voyage…) : leurs dépenses comptent dans les totaux réels (dépenses, reste à vivre)
+ * mais pas dans les budgets mensuels des catégories ; elles s'affichent sur une ligne à part.
+ *
  * Les calculs se font en centimes (entiers) pour éviter les erreurs d'arrondi.
  */
 class BudgetSummaryService
@@ -25,7 +29,7 @@ class BudgetSummaryService
     /** @var array<int, bool>|null id de compte => compte d'épargne ? */
     private ?array $savingsAccounts = null;
 
-    public function __construct(private BudgetRecurrenceService $recurrences) {}
+    public function __construct(private BudgetRecurrenceService $recurrences, private BudgetProjectService $projects) {}
 
     public static function currentMonth(): string
     {
@@ -117,6 +121,9 @@ class BudgetSummaryService
         $pending = $this->pending($month);
         $pendingTotals = $this->totals($pending->map(fn (array $p) => $p['transaction']));
         $forecastRest = round($totals['rest'] + $pendingTotals['rest'], 2);
+        $projects = $this->projectSpending(self::monthStart($month), self::monthStart($month)->addMonth());
+        $projectExpense = round(array_sum(array_column($projects, 'spent')), 2);
+        $budgetedExpense = round($totals['expense'] - $projectExpense, 2);
 
         return [
             'month' => $month,
@@ -126,7 +133,10 @@ class BudgetSummaryService
             'isCurrent' => $month === self::currentMonth(),
             ...$totals,
             'budget' => $budget,
-            'budgetRatio' => $budget > 0 ? $totals['expense'] / $budget : null,
+            'budgetRatio' => $budget > 0 ? $budgetedExpense / $budget : null,
+            'budgetedExpense' => $budgetedExpense, // dépenses hors projets, face au budget
+            'projectExpense' => $projectExpense,
+            'projects' => $projects,
             'savingsRate' => $totals['income'] > 0 ? $totals['savings'] / $totals['income'] : null,
             'categories' => $this->categoryRows($month, $transactions, $pending),
             'pending' => $pending->map(fn (array $p) => $p['row'])->values()->all(),
@@ -167,13 +177,14 @@ class BudgetSummaryService
 
         $byCategory = fn (string $m, string $aggregate) => BudgetTransaction::inMonth($m)
             ->where('type', BudgetType::Depense->value)
+            ->whereNull('budget_project_id')
             ->selectRaw('COALESCE(budget_category_id, 0) as category_key, ' . $aggregate . ' as value')
             ->groupBy('category_key')
             ->pluck('value', 'category_key');
 
         $previous = $byCategory($previousMonth, 'SUM(amount)');
         $counts = $byCategory($month, 'COUNT(*)');
-        $total = $summary['expense'];
+        $total = $summary['budgetedExpense'];
 
         $rows = collect($summary['categories'])
             ->where('type', BudgetType::Depense->value)
@@ -215,9 +226,84 @@ class BudgetSummaryService
             'previousTotal' => $previousTotal,
             'previousLabel' => self::monthLabel($previousMonth),
             'delta' => round($total - $previousTotal, 2),
+            'projects' => $summary['projects'],
+            'projectTotal' => $summary['projectExpense'],
             'overCount' => $rows->where('status', 'over')->count(),
             'warnCount' => $rows->where('status', 'warn')->count(),
             'rows' => $rows->all(),
+        ];
+    }
+
+    /**
+     * Répartition par catégorie d'un mois ou d'une année (donuts de la page Statistiques).
+     * Les 6 plus grosses catégories ont leur couleur, le reste est regroupé dans « Autres » (gris) :
+     * au-delà, les couleurs voisines sur l'anneau ne se distinguent plus (palette vérifiée daltonisme).
+     *
+     * @param  string  $period  'mois' ou 'annee'
+     * @return array{total: float, count: int, slices: list<array{id: ?int, name: string, icon: ?string, amount: float, share: float, color: ?string, ids: list<?int>}>}
+     */
+    public function distribution(string $month, BudgetType $type, string $period = 'mois', int $maxColors = 6): array
+    {
+        $month = self::normalizeMonth($month);
+        $start = $period === 'annee' ? self::monthStart($month)->startOfYear() : self::monthStart($month);
+        $end = $period === 'annee' ? $start->addYear() : $start->addMonth();
+
+        $splitProjects = $type === BudgetType::Depense;
+        $sums = BudgetTransaction::query()
+            ->where('type', $type->value)
+            ->between($start, $end)
+            ->when($splitProjects, fn ($q) => $q->whereNull('budget_project_id'))
+            ->get(['amount', 'budget_category_id'])
+            ->groupBy(fn ($tx) => $tx->budget_category_id ?? 0)
+            ->map(fn (Collection $g) => ['cents' => $g->sum(fn ($tx) => $this->cents($tx->amount)), 'count' => $g->count()]);
+
+        $projects = $splitProjects ? $this->projectSpending($start, $end) : [];
+        $total = $sums->sum('cents') + (int) round(array_sum(array_column($projects, 'spent')) * 100);
+        $colors = BudgetCategory::whereIn('id', $sums->keys())->pluck('color', 'id');
+
+        $rows = $this->categoriesFor($type, $sums->keys())
+            ->filter(fn (array $c) => ($sums[$c['key']]['cents'] ?? 0) > 0)
+            ->map(fn (array $c) => [
+                'id' => $c['id'],
+                'name' => $c['name'],
+                'icon' => $c['icon'],
+                'amount' => $sums[$c['key']]['cents'] / 100,
+                'share' => $total > 0 ? $sums[$c['key']]['cents'] / $total : 0.0,
+                'color' => $c['id'] ? ($colors[$c['id']] ?? null) : null,
+                'ids' => [$c['id']],
+            ])
+            // Chaque projet a sa propre part (« 🧳 Vacances · projet »)
+            ->concat(array_map(fn (array $p) => [
+                'id' => null,
+                'projectId' => $p['id'],
+                'name' => $p['name'] . ' · projet',
+                'icon' => $p['icon'],
+                'amount' => $p['spent'],
+                'share' => $total > 0 ? $p['spent'] * 100 / $total : 0.0,
+                'color' => null,
+                'ids' => [],
+            ], array_filter($projects, fn ($p) => $p['spent'] > 0)))
+            ->sortByDesc('amount')
+            ->values();
+
+        if ($rows->count() > $maxColors) {
+            $tail = $rows->slice($maxColors);
+            $rows = $rows->take($maxColors)->push([
+                'id' => null,
+                'name' => $tail->count() > 1 ? 'Autres (' . $tail->count() . ' catégories)' : $tail->first()['name'],
+                'icon' => $tail->count() > 1 ? '…' : $tail->first()['icon'],
+                'amount' => round($tail->sum('amount'), 2),
+                'share' => $tail->sum('share'),
+                'color' => null,
+                'ids' => $tail->pluck('id')->all(),
+                'isOther' => true,
+            ]);
+        }
+
+        return [
+            'total' => $total / 100,
+            'count' => (int) $sums->sum('count') + array_sum(array_column($projects, 'count')),
+            'slices' => $rows->values()->all(),
         ];
     }
 
@@ -344,10 +430,15 @@ class BudgetSummaryService
     public function categoryMatrix(int $year, BudgetType $type = BudgetType::Depense): array
     {
         $months = collect(range(1, 12))->map(fn ($m) => sprintf('%d-%02d', $year, $m));
-        $sums = BudgetTransaction::query()
+        $splitProjects = $type === BudgetType::Depense;
+        $all = BudgetTransaction::query()
             ->where('type', $type->value)
             ->between(CarbonImmutable::create($year), CarbonImmutable::create($year + 1))
-            ->get(['date', 'amount', 'budget_category_id'])
+            ->get(['date', 'amount', 'budget_category_id', 'budget_project_id']);
+        [$projectTxs, $categoryTxs] = $splitProjects
+            ? $all->partition(fn ($tx) => $tx->budget_project_id !== null)
+            : [collect(), $all];
+        $sums = $categoryTxs
             ->groupBy(fn ($tx) => ($tx->budget_category_id ?? 0) . '|' . $tx->date->format('Y-m'))
             ->map(fn (Collection $group) => $group->sum(fn ($tx) => $this->cents($tx->amount)));
 
@@ -359,6 +450,18 @@ class BudgetSummaryService
 
                 return [...$cat, 'values' => $values, 'total' => round($total, 2), 'average' => round($total / $elapsed, 2)];
             })
+            // Projets : une ligne chacun, sans budget mensuel
+            ->concat($projectTxs->groupBy('budget_project_id')->map(function (Collection $txs, $projectId) use ($months, $elapsed) {
+                $project = BudgetProject::find($projectId);
+                $values = $months->mapWithKeys(fn ($m) => [$m => $txs->filter(fn ($tx) => $tx->date->format('Y-m') === $m)->sum(fn ($tx) => $this->cents($tx->amount)) / 100])->all();
+                $total = array_sum($values);
+
+                return [
+                    'key' => 'p' . $projectId, 'id' => null, 'projectId' => (int) $projectId,
+                    'name' => ($project?->name ?? 'Projet supprimé') . ' · projet', 'icon' => $project?->icon ?? '🧳', 'budget' => null,
+                    'values' => $values, 'total' => round($total, 2), 'average' => round($total / $elapsed, 2),
+                ];
+            })->values())
             ->values();
 
         return [
@@ -463,17 +566,34 @@ class BudgetSummaryService
     /** @return Collection<int, BudgetTransaction> */
     private function monthTransactions(string $month): Collection
     {
-        return BudgetTransaction::inMonth($month)->get(['id', 'date', 'type', 'amount', 'budget_category_id', 'budget_account_id', 'to_budget_account_id']);
+        return BudgetTransaction::inMonth($month)->get(['id', 'date', 'type', 'amount', 'budget_category_id', 'budget_account_id', 'to_budget_account_id', 'budget_project_id']);
     }
 
     /**
-     * Échéances de récurrences pas encore passées ce mois-ci (prévisionnel).
+     * Prévisionnel du mois : échéances de récurrences pas encore passées, puis mises de côté /
+     * remboursements prévus des projets.
      *
      * @return Collection<int, array{transaction: BudgetTransaction, row: array}>
      */
     private function pending(string $month): Collection
     {
         $today = CarbonImmutable::today();
+
+        $projectSteps = $this->projects->plannedInMonth($month, $today)->map(function (array $step) {
+            $tx = $this->projects->stepTransaction($step['project'], $step['date'], $step['amount']);
+
+            return [
+                'transaction' => $tx,
+                'row' => [
+                    ...collect($this->transactionRow($tx))->except('id')->all(),
+                    'category' => $step['project']->display_name,
+                    'recurrenceId' => null,
+                    'projectId' => $step['project']->id,
+                    'auto' => false,
+                    'isLate' => $step['isLate'],
+                ],
+            ];
+        });
 
         return $this->recurrences->pendingInMonth($month)->map(function (array $item) use ($today) {
             $recurrence = $item['recurrence'];
@@ -487,11 +607,44 @@ class BudgetSummaryService
                 'row' => [
                     ...collect($this->transactionRow($tx))->except('id')->all(),
                     'recurrenceId' => $recurrence->id,
+                    'projectId' => null,
                     'auto' => $recurrence->auto_create,
                     'isLate' => $item['date'] <= $today,
                 ],
             ];
-        });
+        })
+            ->concat($projectSteps)
+            ->sortBy(fn (array $p) => $p['row']['isoDate'])
+            ->values();
+    }
+
+    /**
+     * Dépenses des projets sur une période (hors budgets des catégories).
+     *
+     * @return list<array{id: int, name: string, icon: ?string, spent: float, count: int}>
+     */
+    public function projectSpending(CarbonImmutable $from, CarbonImmutable $until): array
+    {
+        $byProject = BudgetTransaction::query()
+            ->whereNotNull('budget_project_id')
+            ->where('type', BudgetType::Depense->value)
+            ->between($from, $until)
+            ->get(['amount', 'budget_project_id'])
+            ->groupBy('budget_project_id');
+
+        if ($byProject->isEmpty()) {
+            return [];
+        }
+
+        $projects = BudgetProject::whereIn('id', $byProject->keys())->get()->keyBy('id');
+
+        return $byProject->map(fn (Collection $txs, $id) => [
+            'id' => (int) $id,
+            'name' => $projects->get($id)?->name ?? 'Projet supprimé',
+            'icon' => $projects->get($id)?->icon ?? '🧳',
+            'spent' => round($txs->sum(fn ($tx) => $this->cents($tx->amount)) / 100, 2),
+            'count' => $txs->count(),
+        ])->sortByDesc('spent')->values()->all();
     }
 
     /**
@@ -502,7 +655,7 @@ class BudgetSummaryService
         $year = (int) substr($month, 0, 4);
         $elapsed = $this->elapsedMonths($year);
         $sumBy = fn (iterable $txs) => collect($txs)
-            ->filter(fn ($tx) => $tx->type === BudgetType::Depense)
+            ->filter(fn ($tx) => $tx->type === BudgetType::Depense && $tx->budget_project_id === null)
             ->groupBy(fn ($tx) => $tx->budget_category_id ?? 0)
             ->map(fn (Collection $g) => $g->sum(fn ($tx) => $this->cents($tx->amount)));
 
@@ -510,7 +663,7 @@ class BudgetSummaryService
         $planned = $sumBy($pending->map(fn ($p) => $p['transaction']));
         $yearSpent = $sumBy(BudgetTransaction::where('type', BudgetType::Depense->value)
             ->between(CarbonImmutable::create($year), CarbonImmutable::create($year + 1))
-            ->get(['type', 'amount', 'budget_category_id']));
+            ->get(['type', 'amount', 'budget_category_id', 'budget_project_id']));
 
         $incomeSpent = $transactions->filter(fn ($tx) => $tx->type === BudgetType::Revenu)
             ->groupBy(fn ($tx) => $tx->budget_category_id ?? 0)

@@ -2,10 +2,9 @@
 
 namespace App\Filament\Pages\Budget;
 
-use App\Filament\Resources\BudgetAccounts\BudgetAccountResource;
 use App\Filament\Resources\BudgetCategories\BudgetCategoryResource;
-use App\Filament\Resources\BudgetRecurrences\BudgetRecurrenceResource;
 use App\Models\BudgetSetting;
+use App\Filament\Clusters\BudgetConfiguration;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -18,19 +17,18 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use UnitEnum;
 
 class BudgetSettings extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCog6Tooth;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Budget perso';
+    protected static ?string $cluster = BudgetConfiguration::class;
 
     protected static ?string $navigationLabel = 'Paramètres';
 
-    protected static ?int $navigationSort = 8;
+    protected static ?int $navigationSort = 3;
 
-    protected static ?string $slug = 'budget/parametres';
+    protected static ?string $slug = 'parametres';
 
     protected static ?string $title = 'Paramètres du budget';
 
@@ -76,13 +74,11 @@ class BudgetSettings extends Page
                         Action::make('save')->label('Enregistrer')->submit('save'),
                     ]),
                 ]),
-            Section::make('Le reste se règle ici')
+            Section::make('Catégories')
                 ->schema([
-                    Text::make('Catégories (icônes, budgets mensuels, ordre), comptes (soldes de départ, compte par défaut) et récurrences ont leur propre page.'),
+                    Text::make('Icônes, couleurs, budgets mensuels et ordre des catégories se règlent sur leur propre page.'),
                     Actions::make([
                         Action::make('categories')->label('Catégories')->icon('heroicon-o-tag')->color('gray')->url(BudgetCategoryResource::getUrl()),
-                        Action::make('accounts')->label('Comptes')->icon('heroicon-o-building-library')->color('gray')->url(BudgetAccountResource::getUrl()),
-                        Action::make('recurrences')->label('Récurrences')->icon('heroicon-o-arrow-path')->color('gray')->url(BudgetRecurrenceResource::getUrl()),
                     ]),
                 ]),
         ]);

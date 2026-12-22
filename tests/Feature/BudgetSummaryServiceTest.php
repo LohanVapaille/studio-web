@@ -223,6 +223,43 @@ class BudgetSummaryServiceTest extends TestCase
         $this->assertEqualsWithDelta(60, $divers['remaining'], 0.001);
     }
 
+    public function test_repartition_par_categorie(): void
+    {
+        $d = $this->service()->distribution('2026-11', BudgetType::Depense);
+
+        // Triée par montant, parts calculées sur le total ; la dépense supprimée est ignorée
+        $this->assertEqualsWithDelta(149.80, $d['total'], 0.001);
+        $this->assertSame(3, $d['count']);
+        $this->assertSame(['Transport', 'Divers', 'Repas'], array_column($d['slices'], 'name'));
+        $this->assertEqualsWithDelta(74.50 / 149.80, $d['slices'][0]['share'], 0.0001);
+        $this->assertEqualsWithDelta(1, array_sum(array_column($d['slices'], 'share')), 0.0001);
+
+        $revenus = $this->service()->distribution('2026-11', BudgetType::Revenu);
+        $this->assertSame(['Salaire', 'Intérêts'], array_column($revenus['slices'], 'name'));
+
+        // Vue annuelle : novembre + décembre
+        $this->tx('2026-12-03', 'depense', 'Burger', 30, $this->courant, $this->repas);
+        $this->assertEqualsWithDelta(179.80, $this->service()->distribution('2026-12', BudgetType::Depense, 'annee')['total'], 0.001);
+        $this->assertEqualsWithDelta(30, $this->service()->distribution('2026-12', BudgetType::Depense)['total'], 0.001);
+    }
+
+    public function test_repartition_regroupe_la_queue_dans_autres(): void
+    {
+        foreach (range(1, 8) as $i) {
+            $cat = BudgetCategory::create(['name' => "Cat {$i}", 'type' => 'depense', 'position' => 10 + $i]);
+            $this->tx('2026-10-0' . $i, 'depense', "Achat {$i}", 100 - $i, $this->courant, $cat);
+        }
+
+        $d = $this->service()->distribution('2026-10', BudgetType::Depense);
+
+        $this->assertCount(7, $d['slices']); // 6 couleurs + « Autres »
+        $other = end($d['slices']);
+        $this->assertTrue($other['isOther']);
+        $this->assertSame('Autres (2 catégories)', $other['name']);
+        $this->assertEqualsWithDelta(93 + 92, $other['amount'], 0.001);
+        $this->assertEqualsWithDelta(1, array_sum(array_column($d['slices'], 'share')), 0.0001);
+    }
+
     public function test_formatage_francais(): void
     {
         $this->assertSame("1\u{202F}234,56\u{00A0}€", Money::eur(1234.56));

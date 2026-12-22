@@ -3,7 +3,11 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\Budget\BudgetAssets;
+use App\Filament\Pages\Budget\BudgetSettings;
+use App\Filament\Resources\BudgetAccounts\BudgetAccountResource;
+use App\Filament\Resources\BudgetRecurrences\BudgetRecurrenceResource;
 use App\Http\Controllers\Admin\BudgetApiController;
+use App\Http\Controllers\Admin\BudgetViewController;
 use App\Http\Middleware\SetAdminLocale;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
@@ -43,7 +47,7 @@ class AdminPanelProvider extends PanelProvider
                     ->url(fn (): string => route('home'))
                     ->sort(-1),
             ])
-            ->navigationGroups(['Contact', 'Portfolio', 'Lova', 'Contenu', 'Comptabilité', 'Budget perso'])
+            ->navigationGroups(['Contact', 'Portfolio', 'Lova', 'Contenu', 'Budget perso'])
             // Icônes Boxicons des caractéristiques de projet (aperçu dans le back-office)
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => '<link rel="stylesheet" href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css">')
             // Thème clair glassmorphism (public/css/admin-glass.css)
@@ -51,6 +55,8 @@ class AdminPanelProvider extends PanelProvider
             // Budget perso : styles + composants Alpine (resources/css/admin, resources/js/admin)
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => BudgetAssets::head())
             ->renderHook(PanelsRenderHook::BODY_END, fn () => BudgetAssets::fab())
+            // Navigation sans rechargement complet entre les pages du panel
+            ->spa()
             ->darkMode(false)
             ->sidebarWidth('16rem')
             ->brandName('Lovaweb')
@@ -59,6 +65,7 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => self::accessibleCyan(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
+            ->discoverClusters(in: app_path('Filament/Clusters'), for: 'App\Filament\Clusters')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
                 Dashboard::class,
@@ -81,10 +88,23 @@ class AdminPanelProvider extends PanelProvider
             ])
             // Budget perso : endpoints JSON de l'ajout rapide, protégés par l'auth du panel
             ->authenticatedRoutes(function () {
+                // Anciennes adresses de la configuration (avant le regroupement en onglets)
+                Route::get('budget/comptes', fn () => redirect(BudgetAccountResource::getUrl()))->name('budget.legacy.comptes');
+                Route::get('budget/recurrences', fn () => redirect(BudgetRecurrenceResource::getUrl()))->name('budget.legacy.recurrences');
+                Route::get('budget/parametres', fn () => redirect(BudgetSettings::getUrl()))->name('budget.legacy.parametres');
+
                 Route::prefix('budget/api')->name('budget.api.')->controller(BudgetApiController::class)->group(function () {
                     Route::get('state', 'state')->name('state');
                     Route::post('transactions', 'store')->name('store');
                     Route::delete('transactions/{transaction}', 'destroy')->name('destroy');
+                });
+
+                // Vues React du budget : données par mois et actions « Enregistrer »
+                Route::prefix('budget/api')->name('budget.api.')->controller(BudgetViewController::class)->group(function () {
+                    Route::get('views/dashboard', 'dashboard')->name('views.dashboard');
+                    Route::get('views/statistics', 'statistics')->name('views.statistics');
+                    Route::post('recurrences/{recurrence}/record', 'recordRecurrence')->name('recurrences.record');
+                    Route::post('projects/{project}/record', 'recordProject')->name('projects.record');
                 });
             })
             ->authMiddleware([

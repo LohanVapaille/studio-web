@@ -6,7 +6,9 @@ use App\Enums\BudgetType;
 use App\Filament\Resources\BudgetTransactions\Pages\ManageBudgetTransactions;
 use App\Http\Requests\Budget\StoreBudgetTransactionRequest;
 use App\Models\BudgetAccount;
+use App\Filament\Resources\BudgetProjects\BudgetProjectResource;
 use App\Models\BudgetCategory;
+use App\Models\BudgetProject;
 use App\Models\BudgetTransaction;
 use App\Services\BudgetCsvExporter;
 use App\Services\BudgetSummaryService;
@@ -57,7 +59,7 @@ class BudgetTransactionResource extends Resource
 
     protected static ?string $navigationLabel = 'Opérations';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $modelLabel = 'opération';
 
@@ -135,6 +137,13 @@ class BudgetTransactionResource extends Resource
                     ->visible(fn (Get $get) => self::typeValue($get('type')) !== BudgetType::Virement->value)
                     ->rules([fn (Get $get) => StoreBudgetTransactionRequest::categoryMatchesType(self::typeValue($get('type')))])
                     ->columnSpanFull(),
+                Select::make('budget_project_id')
+                    ->label('Projet')
+                    ->placeholder('Aucun')
+                    ->helperText('Voyage, gros achat… : une dépense rattachée sort du budget mensuel de sa catégorie.')
+                    ->options(fn (?BudgetTransaction $record) => BudgetProjectResource::options($record?->budget_project_id))
+                    ->visible(fn (?BudgetTransaction $record) => BudgetProject::exists())
+                    ->columnSpanFull(),
                 Select::make('budget_account_id')
                     ->label(fn (Get $get) => self::typeValue($get('type')) === BudgetType::Virement->value ? 'Depuis le compte' : 'Compte')
                     ->options(fn () => self::accountOptions())
@@ -164,7 +173,7 @@ class BudgetTransactionResource extends Resource
     {
         return $table
             ->defaultSort('date', 'desc')
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['category', 'account', 'toAccount'])->orderByDesc('id'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['category', 'account', 'toAccount', 'project'])->orderByDesc('id'))
             ->paginated([25, 50, 100, 'all'])
             ->defaultPaginationPageOption(50)
             ->defaultGroup(
@@ -201,6 +210,14 @@ class BudgetTransactionResource extends Resource
                     ->color('gray')
                     ->formatStateUsing(fn ($state, BudgetTransaction $record) => $record->category?->display_name)
                     ->placeholder(fn (BudgetTransaction $record) => $record->type === BudgetType::Virement ? '↔ Virement' : 'Sans catégorie'),
+
+                TextColumn::make('project.name')
+                    ->label('Projet')
+                    ->badge()
+                    ->color('info')
+                    ->formatStateUsing(fn ($state, BudgetTransaction $record) => $record->project?->display_name)
+                    ->visibleFrom('lg')
+                    ->toggleable(),
 
                 TextColumn::make('account.name')
                     ->label('Compte')
@@ -244,6 +261,10 @@ class BudgetTransactionResource extends Resource
                         'none' => $query->whereNull('budget_category_id'),
                         default => $query->where('budget_category_id', $data['value']),
                     }),
+
+                SelectFilter::make('budget_project_id')
+                    ->label('Projet')
+                    ->options(fn () => BudgetProject::ordered()->get()->mapWithKeys(fn (BudgetProject $p) => [$p->id => $p->display_name])->all()),
 
                 SelectFilter::make('budget_account_id')
                     ->label('Compte')

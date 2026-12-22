@@ -79,6 +79,18 @@
         <p class="bqa-error" x-show="errors.budget_category_id" x-text="errors.budget_category_id"></p>
     </div>
 
+    {{-- Projet (voyage…) : facultatif, seulement s'il y en a en cours. On le garde d'un ajout à l'autre. --}}
+    <div class="bqa-field" x-show="projects.length">
+        <label class="bqa-label" for="{{ $idPrefix }}-project">Projet</label>
+        <select id="{{ $idPrefix }}-project" class="bqa-input" x-model="projectId">
+            <option value="">Aucun</option>
+            <template x-for="p in projects" :key="p.id">
+                <option :value="String(p.id)" x-text="(p.icon ? p.icon + ' ' : '') + p.name" :selected="String(p.id) === projectId"></option>
+            </template>
+        </select>
+        <p class="bqa-error" x-show="errors.budget_project_id" x-text="errors.budget_project_id"></p>
+    </div>
+
     {{-- Compte(s) --}}
     <div class="bqa-field">
         <span class="bqa-label" id="{{ $idPrefix }}-account-label" x-text="type === 'virement' ? 'Depuis' : 'Compte'"></span>
