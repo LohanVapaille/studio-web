@@ -1,0 +1,38 @@
+{
+    "id": "admin/budget",
+    "name": "Lova · Budget",
+    "short_name": "Budget",
+    "description": "Tableau de bord du budget perso (back-office Lovaweb).",
+    "lang": "fr",
+    "dir": "ltr",
+    "start_url": "admin/budget",
+    "scope": "admin/",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#4438ca",
+    "theme_color": "#4438ca",
+    "categories": ["finance", "productivity"],
+    "icons": [
+        { "src": "img/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "img/pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "img/pwa/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ],
+    "shortcuts": [
+        {
+            "name": "Ajouter une opération",
+            "short_name": "Ajouter",
+            "url": "admin/budget/ajouter",
+            "icons": [{ "src": "img/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+        },
+        {
+            "name": "Opérations",
+            "url": "admin/budget/operations",
+            "icons": [{ "src": "img/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+        },
+        {
+            "name": "Statistiques",
+            "url": "admin/budget/statistiques",
+            "icons": [{ "src": "img/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+        }
+    ]
+}

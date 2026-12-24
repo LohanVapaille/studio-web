@@ -209,8 +209,8 @@ class BudgetAdvanceTest extends TestCase
             ->assertCanNotSeeTableRecords($avances)
             ->assertSee('Partagée à 5 · ta part 9,44')
             ->assertSee('−47,18')
-            ->assertSee('✓ remboursé')
-            ->assertSee('doit encore 9,44');
+            ->assertSee('✓ Remboursé')
+            ->assertSee('Doit encore 9,44');
 
         // Filtre « Avances » : chaque avance seule, pour la modifier
         Livewire::test(ManageBudgetTransactions::class)

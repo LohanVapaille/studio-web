@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\AdminPwa;
 use App\Filament\Pages\Budget\BudgetAssets;
 use App\Filament\Pages\Budget\BudgetSettings;
 use App\Filament\Resources\BudgetAccounts\BudgetAccountResource;
@@ -55,6 +56,9 @@ class AdminPanelProvider extends PanelProvider
             // Budget perso : styles + composants Alpine (resources/css/admin, resources/js/admin)
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => BudgetAssets::head())
             ->renderHook(PanelsRenderHook::BODY_END, fn () => BudgetAssets::fab())
+            // Appli installable (PWA) qui s'ouvre sur le tableau de bord du budget
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => AdminPwa::head())
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => AdminPwa::script())
             // Navigation sans rechargement complet entre les pages du panel
             ->spa()
             ->darkMode(false)

@@ -40,6 +40,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Summarizers\Summarizer;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
@@ -50,8 +51,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\HtmlString;
-use Illuminate\Support\Str;
 use UnitEnum;
 
 class BudgetTransactionResource extends Resource
@@ -207,10 +206,25 @@ class BudgetTransactionResource extends Resource
         return round((float) $record->amount + (float) $record->splitChildren->sum('amount'), 2);
     }
 
-    /** « Partagée à 5 · ta part 9,44 € · 37,74 € avancés », et le détail par personne à déplier. */
-    private static function splitDetails(BudgetTransaction $record): HtmlString
+    /**
+     * Cellule « Libellé » (vue filament.tables.columns.budget-label) : le libellé, puis
+     * la note, ou le détail d'une dépense partagée (à déplier), ou le remboursement en nature.
+     *
+     * @return array{label: string, note: ?string, settledBy: ?string, split: ?array{summary: string, lines: list<array{name: string, amount: string, status: string, repaid: bool, isMe: bool}>}}
+     */
+    public static function labelCell(BudgetTransaction $record, mixed $livewire): array
     {
-        // Une seule fois par requête, pour toutes les lignes de la page
+        $cell = ['label' => $record->label, 'note' => $record->note, 'settledBy' => null, 'split' => null];
+
+        if (self::isCollapsedSettlement($record, $livewire)) {
+            return [...$cell, 'settledBy' => $record->settlementRepayment()->advance_for];
+        }
+
+        if (! self::isCollapsedSharing($record, $livewire)) {
+            return $cell;
+        }
+
+        // Ce que chacun doit encore (toutes avances confondues), une seule fois par requête
         $balances = once(fn () => collect(app(BudgetSummaryService::class)->advances()['people'])
             ->mapWithKeys(fn (array $p) => [mb_strtolower($p['name']) => $p['balance']]));
 
@@ -218,30 +232,26 @@ class BudgetTransactionResource extends Resource
         $mine = (float) $lines->whereNull('advance_for')->sum('amount');
         $advanced = (float) $lines->whereNotNull('advance_for')->sum('amount');
 
-        $items = $lines->map(function (BudgetTransaction $tx) use ($balances) {
-            $name = $tx->advance_for ?? 'Toi';
-            $owed = $tx->advance_for ? ($balances[mb_strtolower($tx->advance_for)] ?? 0) : null;
-            $status = match (true) {
-                $owed === null => 'dans ton budget',
-                $owed > 0 => 'doit encore ' . Money::eur($owed),
-                default => '✓ remboursé',
-            };
+        return [...$cell, 'split' => [
+            'summary' => 'Partagée à ' . $lines->count()
+                . ($mine > 0 ? ' · ta part ' . Money::eur($mine) : '')
+                . ' · ' . Money::eur($advanced) . ' avancés',
+            'lines' => $lines->map(function (BudgetTransaction $tx) use ($balances) {
+                $owed = $tx->advance_for ? (float) ($balances[mb_strtolower($tx->advance_for)] ?? 0) : null;
 
-            return '<li' . ($owed !== null && $owed <= 0 ? ' class="is-repaid"' : '') . '>'
-                . '<span class="bdg-split__name">' . e($name) . '</span>'
-                . '<span class="bdg-split__status">' . e($status) . '</span>'
-                . '<span class="bdg-split__amount">' . e(Money::eur((float) $tx->amount)) . '</span></li>';
-        })->implode('');
-
-        $summary = 'Partagée à ' . $lines->count()
-            . ($mine > 0 ? ' · ta part ' . Money::eur($mine) : '')
-            . ' · ' . Money::eur($advanced) . ' avancés';
-
-        return new HtmlString(
-            '<details class="bdg-split"><summary>' . e($summary) . '</summary><ul>' . $items . '</ul>'
-            . ($record->note ? '<p class="bdg-split__note">' . e(Str::limit($record->note, 120)) . '</p>' : '')
-            . '</details>'
-        );
+                return [
+                    'name' => $tx->advance_for ?? 'Toi',
+                    'amount' => Money::eur((float) $tx->amount),
+                    'status' => match (true) {
+                        $owed === null => 'Dans ton budget',
+                        $owed > 0 => 'Doit encore ' . Money::eur($owed),
+                        default => '✓ Remboursé',
+                    },
+                    'repaid' => $owed !== null && $owed <= 0,
+                    'isMe' => $owed === null,
+                ];
+            })->all(),
+        ]];
     }
 
     public static function form(Schema $schema): Schema
@@ -367,18 +377,12 @@ class BudgetTransactionResource extends Resource
                     ->visibleFrom('md') // le jour est déjà dans l'en-tête du groupe
                     ->toggleable(),
 
-                TextColumn::make('label')
+                // Vue dédiée : le détail d'une dépense partagée (<details>) ne peut pas aller dans la description <p> d'une TextColumn
+                ViewColumn::make('label')
                     ->label('Libellé')
+                    ->view('filament.tables.columns.budget-label')
                     ->searchable(['label', 'note'])
-                    ->weight('medium')
-                    ->wrap()
-                    ->disabledClick() // le détail d'une dépense partagée se déplie au clic
-                    ->description(fn (BudgetTransaction $record, $livewire) => match (true) {
-                        self::isCollapsedSettlement($record, $livewire) => '🤝 Payé par ' . $record->settlementRepayment()->advance_for
-                            . ' à ta place, pour te rembourser · aucun mouvement sur ton compte' . ($record->note ? ' · ' . Str::limit($record->note, 50) : ''),
-                        self::isCollapsedSharing($record, $livewire) => self::splitDetails($record),
-                        default => $record->note ? Str::limit($record->note, 70) : null,
-                    }),
+                    ->disabledClick(), // le détail se déplie au clic au lieu d'ouvrir la modification
 
                 TextColumn::make('category.name')
                     ->label('Catégorie')
