@@ -35,6 +35,9 @@ export default function Dashboard({ initial, urls }) {
                     <Kpis s={s} />
                     <Pending s={s} urls={urls} />
                     {data.projects.length > 0 && <ProjectsCard projects={data.projects} url={urls.projects} />}
+                    {(data.advances?.people.length > 0 || s.advanceExpense > 0 || s.advanceIncome > 0) && (
+                        <AdvancesCard advances={data.advances} s={s} urls={urls} />
+                    )}
                     <Overall o={o} urls={urls} />
                     <Categories s={s} urls={urls} ops={ops} />
                     <Charts s={s} series={data.series} />
@@ -72,6 +75,12 @@ function Kpis({ s }) {
                     {s.pendingExpense > 0 && (
                         <>
                             <br />+ {eur(s.pendingExpense)} prévus
+                        </>
+                    )}
+                    {s.advanceExpense > 0 && (
+                        <>
+                            <br />
+                            sans compter {eur(s.advanceExpense)} avancés pour d'autres
                         </>
                     )}
                 </p>
@@ -212,6 +221,47 @@ function ProjectsCard({ projects, url }) {
                     );
                 })}
             </ul>
+        </section>
+    );
+}
+
+/** Avances pour d'autres (hors budget) : qui te doit combien. */
+function AdvancesCard({ advances, s, urls }) {
+    const people = advances?.people ?? [];
+
+    return (
+        <section className="bdg-card">
+            <header className="bdg-card__head">
+                <h2 className="bdg-card__title">On te doit{advances?.owed > 0 ? ` ${eur(advances.owed)}` : ""}</h2>
+                <p className="bdg-card__sub">
+                    Ce que tu as payé pour d'autres, hors budget.
+                    {(s.advanceExpense > 0 || s.advanceIncome > 0) &&
+                        ` Ce mois-ci : ${eur(s.advanceExpense)} avancés, ${eur(s.advanceIncome)} remboursés.`}{" "}
+                    <Link href={operationsUrl(urls.operations, { advance_for: "any" })} className="bdg-link">
+                        Voir les avances
+                    </Link>
+                </p>
+            </header>
+            {people.length > 0 ? (
+                <ul className="bdg-pending">
+                    {people.map((p) => (
+                        <li key={p.name} className="bdg-pending__item">
+                            <span className="bdg-pending__date">{p.lastDate}</span>
+                            <span className="bdg-pending__label">
+                                <Link href={operationsUrl(urls.operations, { advance_for: p.name })}>{p.name}</Link>
+                                <small>
+                                    Avancé {eur(p.advanced)} · remboursé {eur(p.repaid)}
+                                </small>
+                            </span>
+                            <span className={`bdg-amount bdg-amount--${p.balance > 0 ? "depense" : "revenu"}`}>
+                                {p.balance > 0 ? `te doit ${eur(p.balance)}` : `trop rendu ${eur(-p.balance)}`}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            ) : (
+                <p className="bdg-card__sub">✓ Tout le monde t'a remboursé.</p>
+            )}
         </section>
     );
 }

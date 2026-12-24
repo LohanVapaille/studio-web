@@ -79,6 +79,67 @@
         <p class="bqa-error" x-show="errors.budget_category_id" x-text="errors.budget_category_id"></p>
     </div>
 
+    {{-- Avance pour quelqu'un (hors budget) : dépense payée pour un proche, ou son remboursement --}}
+    <div class="bqa-field" x-show="type !== 'virement'">
+        <button type="button" class="bqa-link" x-show="!advanceOpen && !paidByOpen" x-on:click="openAdvance()"
+                x-text="type === 'revenu' ? '↩ Remboursement d\'une avance' : '↪ Payé pour quelqu\'un (hors budget)'"></button>
+        <button type="button" class="bqa-link" x-show="type === 'depense' && !advanceOpen && !paidByOpen && owing.length" x-on:click="openPaidBy()">
+            🤝 Payé par quelqu'un qui te devait (remboursement en nature)
+        </button>
+
+        {{-- Remboursement en nature : la dépense compte dans ton budget, sa dette baisse d'autant, pas de mouvement d'argent --}}
+        <div x-show="paidByOpen">
+            <span class="bqa-label" id="{{ $idPrefix }}-paidby-label">Payé par</span>
+            <div class="bqa-chips" role="group" aria-labelledby="{{ $idPrefix }}-paidby-label">
+                <template x-for="p in owing" :key="p.name">
+                    <button type="button" class="bqa-chip" :class="{ 'is-active': paidBy === p.name }" :aria-pressed="paidBy === p.name"
+                            x-on:click="pickPayer(p)" x-text="p.name + ' · te doit ' + eur(p.balance)"></button>
+                </template>
+            </div>
+            <p class="bqa-live" :class="{ 'is-over': paidByOver }" x-text="paidByLine"></p>
+            <button type="button" class="bqa-link" x-on:click="paidByOpen = false; paidBy = ''">Ce n'est pas un remboursement en nature</button>
+            <p class="bqa-error" x-show="errors.paid_by" x-text="errors.paid_by"></p>
+        </div>
+        <div x-show="advanceOpen">
+            <label class="bqa-label" for="{{ $idPrefix }}-advance" x-text="type === 'revenu' ? 'Remboursé par' : 'Avancé pour'"></label>
+            <input id="{{ $idPrefix }}-advance" x-ref="advance" class="bqa-input" type="text" x-model="advanceFor"
+                   :maxlength="type === 'revenu' ? 100 : 500"
+                   :list="type === 'revenu' ? '{{ $idPrefix }}-people' : null" autocomplete="off"
+                   :placeholder="type === 'revenu' ? 'Prénom' : 'Prénom, ou plusieurs : Léa, Tom, Max'">
+            <datalist id="{{ $idPrefix }}-people">
+                <template x-for="name in advancePeople" :key="name"><option :value="name"></option></template>
+            </datalist>
+            {{-- Dépense : prénoms déjà connus à cocher, puis ta part (le reste est avancé à parts égales) --}}
+            <div class="bqa-chips" x-show="type === 'depense' && advancePeople.length" role="group" aria-label="Personnes déjà connues">
+                <template x-for="name in advancePeople.slice(0, 10)" :key="name">
+                    <button type="button" class="bqa-chip" :class="{ 'is-active': hasName(name) }" :aria-pressed="hasName(name)"
+                            x-on:click="toggleName(name)" x-text="name"></button>
+                </template>
+            </div>
+            <div x-show="type === 'depense' && advanceNames.length">
+                <label class="bqa-label" for="{{ $idPrefix }}-share">Ta part (dans ton budget)</label>
+                <input id="{{ $idPrefix }}-share" class="bqa-input" type="text" inputmode="decimal" autocomplete="off" x-model="myShare"
+                       placeholder="0,00 €" :aria-invalid="!!errors.my_share">
+                <div class="bqa-chips">
+                    <button type="button" class="bqa-chip" x-show="equalShare > 0" :aria-pressed="parsedShare === equalShare"
+                            x-on:click="myShare = String(equalShare).replace('.', ',')"
+                            x-text="'Part égale à ' + (advanceNames.length + 1) + ' : ' + eur(equalShare)"></button>
+                    <button type="button" class="bqa-chip" :aria-pressed="myShare.trim() === ''" x-on:click="myShare = ''">Rien pour moi</button>
+                </div>
+                <p class="bqa-error" x-show="errors.my_share" x-text="errors.my_share"></p>
+            </div>
+            <div class="bqa-chips" x-show="type === 'revenu' && owing.length" role="group" aria-label="Qui te doit de l'argent">
+                <template x-for="p in owing" :key="p.name">
+                    <button type="button" class="bqa-chip" :aria-pressed="advanceFor === p.name"
+                            x-on:click="pickDebtor(p)" x-text="p.name + ' · ' + eur(p.balance)"></button>
+                </template>
+            </div>
+            <p class="bqa-live" x-text="advanceLine"></p>
+            <button type="button" class="bqa-link" x-on:click="advanceOpen = false; advanceFor = ''; myShare = ''">Ce n'est pas une avance</button>
+            <p class="bqa-error" x-show="errors.advance_for" x-text="errors.advance_for"></p>
+        </div>
+    </div>
+
     {{-- Projet (voyage…) : facultatif, seulement s'il y en a en cours. On le garde d'un ajout à l'autre. --}}
     <div class="bqa-field" x-show="projects.length">
         <label class="bqa-label" for="{{ $idPrefix }}-project">Projet</label>
@@ -150,7 +211,7 @@
                 <li class="bqa-recent__item">
                     <span class="bqa-recent__main">
                         <span class="bqa-recent__label" x-text="r.label"></span>
-                        <small x-text="r.date + ' · ' + (r.category || r.account || '')"></small>
+                        <small x-text="r.date + ' · ' + (r.paidBy ? 'payé par ' + r.paidBy : r.advanceFor ? (r.type === 'revenu' ? 'remboursé par ' : 'avancé pour ') + r.advanceFor : (r.category || r.account || ''))"></small>
                     </span>
                     <span class="bqa-recent__amount" :class="'bqa-ink--' + r.type" x-text="r.formatted"></span>
                 </li>

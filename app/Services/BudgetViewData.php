@@ -33,6 +33,7 @@ class BudgetViewData
             'overall' => $this->summary->overall(),
             'series' => $this->summary->series($month, 12),
             'projects' => $this->projectCards(),
+            'advances' => $this->summary->advances(),
             'monthOptions' => $this->options($month),
         ];
     }

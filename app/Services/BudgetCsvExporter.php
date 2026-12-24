@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class BudgetCsvExporter
 {
-    public const HEADER = ['date', 'type', 'categorie', 'libelle', 'montant', 'compte', 'compte_destination', 'note', 'date_approximative'];
+    public const HEADER = ['date', 'type', 'categorie', 'libelle', 'montant', 'compte', 'compte_destination', 'note', 'date_approximative', 'avance_pour'];
 
     /** @param  Builder<BudgetTransaction>|iterable<BudgetTransaction>  $transactions */
     public function download(Builder|iterable $transactions, string $filename = 'budget.csv'): StreamedResponse
@@ -45,6 +45,7 @@ class BudgetCsvExporter
                 $tx->type === BudgetType::Virement ? ($tx->toAccount?->name ?? '') : '',
                 $tx->note ?? '',
                 $tx->is_approx_date ? 'oui' : '',
+                $tx->advance_for ?? '',
             ], ';', '"', '');
         }
 

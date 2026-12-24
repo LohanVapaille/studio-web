@@ -4,6 +4,7 @@ namespace App\Http\Requests\Budget;
 
 use App\Enums\BudgetType;
 use App\Models\BudgetCategory;
+use App\Models\BudgetTransaction;
 use App\Support\Money;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -26,14 +27,28 @@ class StoreBudgetTransactionRequest extends FormRequest
             'label' => is_string($this->input('label')) ? trim($this->input('label')) : $this->input('label'),
             'budget_category_id' => $this->input('budget_category_id') ?: null,
             'budget_project_id' => $this->input('budget_project_id') ?: null,
+            'advance_for' => $this->input('type') === BudgetType::Virement->value ? null : BudgetTransaction::normalizePerson($this->input('advance_for')),
             'to_budget_account_id' => $this->input('type') === BudgetType::Virement->value ? ($this->input('to_budget_account_id') ?: null) : null,
             'note' => $this->filled('note') ? trim((string) $this->input('note')) : null,
+            'paid_by' => $this->input('type') === BudgetType::Depense->value ? BudgetTransaction::normalizePerson($this->input('paid_by')) : null,
+            'my_share' => $this->filled('my_share') ? (Money::parse($this->input('my_share')) ?? $this->input('my_share')) : null,
         ]);
     }
 
     public function rules(): array
     {
-        return self::baseRules($this->input('type'));
+        $type = $this->input('type');
+
+        return [
+            ...self::baseRules($type),
+            // Dépense partagée : plusieurs prénoms séparés par des virgules ; un remboursement vient d'une seule personne
+            'advance_for' => $type === BudgetType::Revenu->value
+                ? ['nullable', 'string', 'max:100', 'not_regex:/[,;]/']
+                : ['nullable', 'string', 'max:500'],
+            'my_share' => ['nullable', 'numeric', 'min:0', 'lte:amount'],
+            // Remboursement en nature : dépense payée par quelqu'un qui te devait de l'argent
+            'paid_by' => ['nullable', 'string', 'max:100', 'prohibits:advance_for'],
+        ];
     }
 
     /**
@@ -54,6 +69,7 @@ class StoreBudgetTransactionRequest extends FormRequest
                 ? ['required', 'integer', 'exists:budget_accounts,id', 'different:budget_account_id']
                 : ['nullable'],
             'budget_project_id' => ['nullable', 'integer', 'exists:budget_projects,id'],
+            'advance_for' => ['nullable', 'string', 'max:100'],
             'note' => ['nullable', 'string', 'max:2000'],
             'is_approx_date' => ['sometimes', 'boolean'],
         ];
@@ -90,6 +106,9 @@ class StoreBudgetTransactionRequest extends FormRequest
             'budget_account_id' => 'compte',
             'to_budget_account_id' => 'compte de destination',
             'budget_project_id' => 'projet',
+            'advance_for' => 'personne',
+            'my_share' => 'ta part',
+            'paid_by' => 'payé par',
         ];
     }
 
@@ -99,6 +118,9 @@ class StoreBudgetTransactionRequest extends FormRequest
             'amount.gt' => 'Le montant doit être supérieur à 0.',
             'amount.numeric' => 'Montant illisible (ex. 12,50).',
             'to_budget_account_id.different' => 'Choisis deux comptes différents.',
+            'advance_for.not_regex' => 'Un remboursement vient d\'une seule personne : saisis-en un par personne.',
+            'paid_by.prohibits' => 'Choisis : payé pour quelqu\'un, ou payé par quelqu\'un qui te devait.',
+            'my_share.lte' => 'Ta part ne peut pas dépasser le montant total.',
         ];
     }
 }

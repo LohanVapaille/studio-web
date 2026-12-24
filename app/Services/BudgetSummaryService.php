@@ -22,6 +22,11 @@ use Illuminate\Support\Collection;
  * Projets (voyage…) : leurs dépenses comptent dans les totaux réels (dépenses, reste à vivre)
  * mais pas dans les budgets mensuels des catégories ; elles s'affichent sur une ligne à part.
  *
+ * Avances (advance_for : tu paies pour quelqu'un qui te rembourse) : hors budget, elles ne comptent
+ * nulle part sauf dans les soldes des comptes, et dans « On te doit » (avancé − remboursé, par personne).
+ * Tant qu'une avance n'est pas remboursée, le reste à vivre est donc plus haut que la variation
+ * des comptes courants, de ce qu'on te doit.
+ *
  * Les calculs se font en centimes (entiers) pour éviter les erreurs d'arrondi.
  */
 class BudgetSummaryService
@@ -143,6 +148,7 @@ class BudgetSummaryService
             'pendingExpense' => $pendingTotals['expense'],
             'pendingIncome' => $pendingTotals['income'],
             'forecastRest' => $forecastRest,
+            ...$this->monthAdvances($month),
         ];
     }
 
@@ -176,6 +182,7 @@ class BudgetSummaryService
         $previousMonth = $summary['prev'];
 
         $byCategory = fn (string $m, string $aggregate) => BudgetTransaction::inMonth($m)
+            ->budgeted()
             ->where('type', BudgetType::Depense->value)
             ->whereNull('budget_project_id')
             ->selectRaw('COALESCE(budget_category_id, 0) as category_key, ' . $aggregate . ' as value')
@@ -250,6 +257,7 @@ class BudgetSummaryService
 
         $splitProjects = $type === BudgetType::Depense;
         $sums = BudgetTransaction::query()
+            ->budgeted()
             ->where('type', $type->value)
             ->between($start, $end)
             ->when($splitProjects, fn ($q) => $q->whereNull('budget_project_id'))
@@ -312,7 +320,7 @@ class BudgetSummaryService
      */
     public function overall(): array
     {
-        $totals = $this->totals(BudgetTransaction::query()->get(['type', 'amount', 'budget_account_id', 'to_budget_account_id']));
+        $totals = $this->totals(BudgetTransaction::budgeted()->get(['type', 'amount', 'budget_account_id', 'to_budget_account_id']));
         $accounts = $this->accountBalances();
         $goal = BudgetSetting::savingsGoalRate();
         $rate = $totals['income'] > 0 ? $totals['savings'] / $totals['income'] : null;
@@ -397,9 +405,9 @@ class BudgetSummaryService
         $end = self::monthStart(self::normalizeMonth($endMonth));
         $start = $end->subMonths($count - 1);
 
-        $before = $this->totals(BudgetTransaction::where('date', '<', $start->toDateString())
+        $before = $this->totals(BudgetTransaction::budgeted()->where('date', '<', $start->toDateString())
             ->get(['type', 'amount', 'budget_account_id', 'to_budget_account_id']));
-        $byMonth = BudgetTransaction::between($start, $end->addMonth())
+        $byMonth = BudgetTransaction::budgeted()->between($start, $end->addMonth())
             ->get(['date', 'type', 'amount', 'budget_account_id', 'to_budget_account_id'])
             ->groupBy(fn (BudgetTransaction $tx) => $tx->date->format('Y-m'));
 
@@ -432,6 +440,7 @@ class BudgetSummaryService
         $months = collect(range(1, 12))->map(fn ($m) => sprintf('%d-%02d', $year, $m));
         $splitProjects = $type === BudgetType::Depense;
         $all = BudgetTransaction::query()
+            ->budgeted()
             ->where('type', $type->value)
             ->between(CarbonImmutable::create($year), CarbonImmutable::create($year + 1))
             ->get(['date', 'amount', 'budget_category_id', 'budget_project_id']);
@@ -480,7 +489,7 @@ class BudgetSummaryService
      */
     public function recent(int $limit = 6): array
     {
-        return BudgetTransaction::with(['category', 'account', 'toAccount'])
+        return BudgetTransaction::with(['category', 'account', 'toAccount', 'splitChildren'])
             ->orderByDesc('date')->orderByDesc('id')
             ->limit($limit)
             ->get()
@@ -535,6 +544,9 @@ class BudgetSummaryService
                 ? trim(($tx->account?->name ?? '?') . ' → ' . ($tx->toAccount?->name ?? '?'))
                 : $tx->account?->name,
             'isApproxDate' => $tx->is_approx_date,
+            'advanceFor' => $tx->advance_for,
+            // Remboursement en nature : qui a payé cette dépense à ta place
+            'paidBy' => $tx->relationLoaded('splitChildren') ? $tx->settlementRepayment()?->advance_for : null,
         ];
     }
 
@@ -561,12 +573,87 @@ class BudgetSummaryService
         return max(1, (int) $start->diffInMonths($end) + 1);
     }
 
+    // ------------------------------------------------------------------ Avances
+
+    /**
+     * « On te doit » : par personne, ce que tu as avancé, ce qu'on t'a remboursé et le reste dû
+     * (négatif si on t'a rendu plus que prévu). Les noms se regroupent sans tenir compte de la casse.
+     *
+     * @return array{owed: float, people: list<array{name: string, advanced: float, repaid: float, balance: float, lastDate: string}>}
+     */
+    public function advances(): array
+    {
+        $people = BudgetTransaction::advances()
+            ->orderByDesc('date')->orderByDesc('id')
+            ->get(['date', 'type', 'amount', 'advance_for', 'budget_project_id'])
+            ->groupBy(fn (BudgetTransaction $tx) => mb_strtolower($tx->advance_for))
+            ->map(function (Collection $txs) {
+                $advanced = $txs->where('type', BudgetType::Depense)->sum(fn ($tx) => $this->cents($tx->amount));
+                $repaid = $txs->where('type', BudgetType::Revenu)->sum(fn ($tx) => $this->cents($tx->amount));
+
+                return [
+                    'name' => $txs->first()->advance_for, // orthographe la plus récente
+                    'advanced' => $advanced / 100,
+                    'repaid' => $repaid / 100,
+                    'balance' => ($advanced - $repaid) / 100,
+                    'lastDate' => $txs->first()->date->format('d/m/Y'),
+                    // Projet de sa dernière avance : son remboursement y est rattaché par défaut
+                    'projectId' => $txs->where('type', BudgetType::Depense)->first()?->budget_project_id,
+                ];
+            })
+            ->filter(fn (array $p) => $p['balance'] != 0)
+            ->sortByDesc('balance')
+            ->values();
+
+        return [
+            'owed' => round($people->where('balance', '>', 0)->sum('balance'), 2),
+            'people' => $people->all(),
+        ];
+    }
+
+    /** Projet de la dernière avance faite à quelqu'un (pour rattacher son remboursement), ou null. */
+    public function advanceProjectFor(?string $name): ?int
+    {
+        $name = BudgetTransaction::normalizePerson($name);
+
+        return $name === null ? null : BudgetTransaction::advances()
+            ->where('type', BudgetType::Depense->value)
+            ->whereRaw('LOWER(advance_for) = ?', [mb_strtolower($name)])
+            ->orderByDesc('date')->orderByDesc('id')
+            ->value('budget_project_id');
+    }
+
+    /** Noms déjà utilisés (autocomplétion), du plus récent au plus ancien. */
+    public function advancePeople(): array
+    {
+        return BudgetTransaction::advances()
+            ->orderByDesc('date')->orderByDesc('id')
+            ->pluck('advance_for')
+            ->unique(fn (string $name) => mb_strtolower($name))
+            ->values()
+            ->all();
+    }
+
+    /** @return array{advanceExpense: float, advanceIncome: float} avancé / remboursé dans le mois (hors budget) */
+    private function monthAdvances(string $month): array
+    {
+        $sums = BudgetTransaction::inMonth($month)->advances()
+            ->selectRaw('type, SUM(amount) as total')
+            ->groupBy('type')
+            ->pluck('total', 'type');
+
+        return [
+            'advanceExpense' => round((float) ($sums[BudgetType::Depense->value] ?? 0), 2),
+            'advanceIncome' => round((float) ($sums[BudgetType::Revenu->value] ?? 0), 2),
+        ];
+    }
+
     // ------------------------------------------------------------------ Interne
 
     /** @return Collection<int, BudgetTransaction> */
     private function monthTransactions(string $month): Collection
     {
-        return BudgetTransaction::inMonth($month)->get(['id', 'date', 'type', 'amount', 'budget_category_id', 'budget_account_id', 'to_budget_account_id', 'budget_project_id']);
+        return BudgetTransaction::inMonth($month)->budgeted()->get(['id', 'date', 'type', 'amount', 'budget_category_id', 'budget_account_id', 'to_budget_account_id', 'budget_project_id']);
     }
 
     /**
@@ -626,6 +713,7 @@ class BudgetSummaryService
     public function projectSpending(CarbonImmutable $from, CarbonImmutable $until): array
     {
         $byProject = BudgetTransaction::query()
+            ->budgeted()
             ->whereNotNull('budget_project_id')
             ->where('type', BudgetType::Depense->value)
             ->between($from, $until)
@@ -661,7 +749,7 @@ class BudgetSummaryService
 
         $spent = $sumBy($transactions);
         $planned = $sumBy($pending->map(fn ($p) => $p['transaction']));
-        $yearSpent = $sumBy(BudgetTransaction::where('type', BudgetType::Depense->value)
+        $yearSpent = $sumBy(BudgetTransaction::budgeted()->where('type', BudgetType::Depense->value)
             ->between(CarbonImmutable::create($year), CarbonImmutable::create($year + 1))
             ->get(['type', 'amount', 'budget_category_id', 'budget_project_id']));
 

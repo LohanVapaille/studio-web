@@ -137,9 +137,9 @@ class BudgetOperationsTest extends TestCase
         $rows = array_map(fn ($line) => str_getcsv($line, ';', '"', ''), explode("\n", trim(substr($csv, 3))));
 
         $this->assertSame(BudgetCsvExporter::HEADER, $rows[0]);
-        $this->assertSame(['10/11/2026', 'Dépense', '', 'Kebab', '9,50', 'BoursoBank', '', 'avec Tom', 'oui'], $rows[1]);
-        $this->assertSame(['01/12/2026', 'Virement', '', 'Vers livret', '100,00', 'BoursoBank', 'Livret A', '', ''], $rows[2]);
-        $this->assertSame(['10/12/2026', 'Dépense', 'Transport', 'Essence', '60,00', 'BoursoBank', '', '', ''], $rows[3]);
+        $this->assertSame(['10/11/2026', 'Dépense', '', 'Kebab', '9,50', 'BoursoBank', '', 'avec Tom', 'oui', ''], $rows[1]);
+        $this->assertSame(['01/12/2026', 'Virement', '', 'Vers livret', '100,00', 'BoursoBank', 'Livret A', '', '', ''], $rows[2]);
+        $this->assertSame(['10/12/2026', 'Dépense', 'Transport', 'Essence', '60,00', 'BoursoBank', '', '', '', ''], $rows[3]);
 
         Livewire::test(ManageBudgetTransactions::class)
             ->callAction('export')

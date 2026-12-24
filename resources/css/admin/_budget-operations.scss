@@ -1,0 +1,92 @@
+@use "budget-tokens" as *;
+
+// ---------- Liste des opérations : dépense partagée repliée ----------
+// Fermée : « Partagée à 5 · ta part 9,44 € · 37,74 € avancés ». Ouverte : une ligne par personne.
+.bdg-split {
+    margin-top: 0.25rem;
+    font-size: 0.8rem;
+    color: $text-muted;
+
+    summary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        cursor: pointer;
+        list-style: none;
+        border-radius: 0.375rem;
+
+        &::-webkit-details-marker {
+            display: none;
+        }
+
+        // Chevron qui tourne à l'ouverture
+        &::before {
+            content: "";
+            width: 0.4rem;
+            height: 0.4rem;
+            border-right: 2px solid currentColor;
+            border-bottom: 2px solid currentColor;
+            transform: rotate(-45deg);
+            transition: transform 0.15s ease;
+        }
+
+        &:hover {
+            color: $text;
+        }
+
+        &:focus-visible {
+            @include focus-ring;
+        }
+    }
+
+    &[open] summary::before {
+        transform: rotate(45deg);
+    }
+
+    ul {
+        display: grid;
+        gap: 0.15rem;
+        margin: 0.4rem 0 0;
+        padding: 0.35rem 0 0 0.75rem;
+        border-left: 2px solid $line;
+    }
+
+    li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0 0.75rem;
+        align-items: baseline;
+
+        @media (min-width: 640px) {
+            grid-template-columns: minmax(6rem, auto) minmax(0, 1fr) auto;
+        }
+
+        &.is-repaid .bdg-split__status {
+            color: $income-ink;
+        }
+    }
+
+    &__name {
+        font-weight: 600;
+        color: $text;
+    }
+
+    &__status {
+        grid-column: 1 / -1;
+        grid-row: 2;
+
+        @media (min-width: 640px) {
+            grid-column: auto;
+            grid-row: auto;
+        }
+    }
+
+    &__amount {
+        @include tabular;
+        color: $text;
+    }
+
+    &__note {
+        margin: 0.35rem 0 0;
+    }
+}

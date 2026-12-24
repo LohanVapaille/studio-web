@@ -41,6 +41,8 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
         categories: initial.categories,
         accounts: initial.accounts,
         projects: initial.projects || [],
+        advancePeople: initial.advancePeople || [],
+        advances: initial.advances || { owed: 0, people: [] },
         defaultAccountId: initial.defaultAccountId,
         defaultSavingsAccountId: initial.defaultSavingsAccountId,
         suggestions: initial.suggestions,
@@ -54,6 +56,11 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
         label: "",
         categoryId: "",
         projectId: "",
+        advanceFor: "",
+        advanceOpen: false,
+        myShare: "",
+        paidBy: "",
+        paidByOpen: false,
         accountId: initial.defaultAccountId,
         toAccountId: initial.defaultSavingsAccountId,
         date: initial.today,
@@ -99,6 +106,91 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
             return TYPES.find((t) => t.value === this.type).submit;
         },
 
+        /** Personnes qui te doivent encore de l'argent (raccourcis du remboursement) */
+        get owing() {
+            return this.advances.people.filter((p) => p.balance > 0);
+        },
+
+        /** « Léa, Tom » → ['Léa', 'Tom'] (une dépense peut être partagée entre plusieurs personnes) */
+        get advanceNames() {
+            const seen = new Set();
+            return this.advanceFor
+                .split(/[,;]+/)
+                .map((n) => n.trim().replace(/\s+/g, " "))
+                .filter((n) => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()));
+        },
+
+        /** Part égale de chacun, toi compris : 47,18 € à 5 → 9,44 € */
+        get equalShare() {
+            const n = this.advanceNames.length;
+            return this.parsedAmount > 0 && n ? Math.round((this.parsedAmount / (n + 1)) * 100) / 100 : 0;
+        },
+
+        get parsedShare() {
+            return this.myShare.trim() === "" ? 0 : parseAmount(this.myShare);
+        },
+
+        /** Chips des prénoms connus : un clic ajoute / retire la personne du partage */
+        toggleName(name) {
+            const names = this.advanceNames;
+            const i = names.findIndex((n) => n.toLowerCase() === name.toLowerCase());
+            if (i >= 0) names.splice(i, 1);
+            else names.push(name);
+            this.advanceFor = names.join(", ");
+        },
+
+        hasName(name) {
+            return this.advanceNames.some((n) => n.toLowerCase() === name.toLowerCase());
+        },
+
+        get advanceLine() {
+            if (this.type === "depense") return this.splitLine;
+            const name = this.advanceFor.trim();
+            if (!name) return "Ni dépense ni revenu : ça ne compte pas dans ton budget, seulement dans le solde du compte.";
+            const p = this.advances.people.find((x) => x.name.toLowerCase() === name.toLowerCase());
+            const owed = p ? p.balance : 0;
+            const amount = this.parsedAmount > 0 ? this.parsedAmount : 0;
+            const after = this.type === "revenu" ? owed - amount : owed + amount;
+            if (this.type === "revenu") {
+                return after > 0.004 ? `${name} te devra encore ${euros(after)}` : after < -0.004 ? `${name} t'aura rendu ${euros(-after)} de trop` : `${name} ne te devra plus rien`;
+            }
+            return `Hors budget · ${name} te devra ${euros(after)}`;
+        },
+
+        /** « Ta part 9,44 € dans le budget · 9,44 € avancés à Léa, Tom, Max et Zoé (37,74 €) » */
+        get splitLine() {
+            const names = this.advanceNames;
+            if (!names.length) return "Ni dépense ni revenu : ça ne compte pas dans ton budget, seulement dans le solde du compte.";
+            const total = this.parsedAmount > 0 ? this.parsedAmount : 0;
+            const mine = this.parsedShare;
+            if (!total) return `Avance pour ${names.join(", ")}`;
+            if (!(mine >= 0) || mine > total) return "Ta part ne peut pas dépasser le montant total.";
+            const advanced = Math.round((total - mine) * 100) / 100;
+            const who = names.length > 1 ? `${names.slice(0, -1).join(", ")} et ${names[names.length - 1]}` : names[0];
+            const each = names.length > 1 ? `${euros(advanced / names.length)} avancés à chacun (${euros(advanced)})` : `${euros(advanced)} avancés`;
+            return mine > 0
+                ? `Ta part ${euros(mine)} dans le budget · ${each} : ${who}`
+                : `Tout est avancé, hors budget · ${each} : ${who}`;
+        },
+
+        /** Ce que doit encore la personne qui a payé (remboursement en nature) */
+        get payerOwes() {
+            const p = this.advances.people.find((x) => x.name === this.paidBy);
+            return p ? p.balance : 0;
+        },
+
+        get paidByOver() {
+            return !!this.paidBy && this.parsedAmount > this.payerOwes + 0.001;
+        },
+
+        get paidByLine() {
+            if (!this.paidBy) return "Choisis qui t'a payé ça. Ça compte dans ton budget, sa dette baisse d'autant, et rien ne bouge sur ton compte.";
+            const amount = this.parsedAmount > 0 ? this.parsedAmount : 0;
+            if (this.paidByOver) return `${this.paidBy} ne te doit que ${euros(this.payerOwes)} : pour le reste, saisis une dépense à part.`;
+            const left = Math.round((this.payerOwes - amount) * 100) / 100;
+            return `Dans ton budget · aucun mouvement sur ton compte · ${this.paidBy} ${left > 0 ? `te devra encore ${euros(left)}` : "ne te devra plus rien"}`;
+        },
+
         get selectedCategory() {
             return this.categories.find((c) => String(c.id) === String(this.categoryId)) || null;
         },
@@ -107,6 +199,7 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
         get liveLine() {
             const c = this.selectedCategory;
             if (this.type !== "depense" || !c || !c.budget) return "";
+            if (this.advanceFor.trim()) return "";
             if (this.projectId) return `Rattachée à un projet : hors budget ${c.name}`;
             const spent = this.summary.spentByCategory?.[c.id] ?? 0;
             const amount = this.parsedAmount > 0 ? this.parsedAmount : 0;
@@ -120,7 +213,7 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
 
         get liveOver() {
             const c = this.selectedCategory;
-            if (!c || !c.budget || this.projectId) return false;
+            if (!c || !c.budget || this.projectId || this.advanceFor.trim()) return false;
             const spent = this.summary.spentByCategory?.[c.id] ?? 0;
             return spent + (this.parsedAmount > 0 ? this.parsedAmount : 0) > c.budget;
         },
@@ -129,6 +222,12 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
             // Le résumé suit le mois de la date choisie
             this.$watch("date", (value) => {
                 if (value && value.slice(0, 7) !== this.summary.month) this.refresh(value.slice(0, 7));
+            });
+            // Remboursement : rattaché au projet de la dernière avance faite à cette personne
+            this.$watch("advanceFor", (value) => {
+                if (this.type !== "revenu") return;
+                const p = this.advances.people.find((x) => x.name.toLowerCase() === value.trim().toLowerCase());
+                if (p?.projectId && this.projects.some((x) => x.id === p.projectId)) this.projectId = String(p.projectId);
             });
             // Un compte ne peut pas être à la fois source et destination
             this.$watch("accountId", (value) => {
@@ -150,7 +249,13 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
             this.type = value;
             this.categoryId = "";
             this.errors = {};
+            if (value !== "depense") {
+                this.paidByOpen = false;
+                this.paidBy = "";
+            }
             if (value === "virement") {
+                this.advanceOpen = false;
+                this.advanceFor = "";
                 this.accountId = this.defaultAccountId;
                 this.toAccountId = this.defaultSavingsAccountId ?? this.accounts.find((a) => a.id !== this.accountId)?.id;
             } else {
@@ -177,6 +282,34 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
             if (this.type === "virement" && s.toAccountId && this.accounts.some((a) => a.id === s.toAccountId)) {
                 this.toAccountId = s.toAccountId;
             }
+        },
+
+        openPaidBy() {
+            this.paidByOpen = true;
+            this.advanceOpen = false;
+            this.advanceFor = "";
+            if (this.owing.length === 1) this.pickPayer(this.owing[0]);
+        },
+
+        /** La personne qui a payé, et ce qu'elle te doit si le montant est vide */
+        pickPayer(p) {
+            this.paidBy = p.name;
+            if (!(this.parsedAmount > 0)) this.amount = String(p.balance).replace(".", ",");
+            this.focusAmount();
+        },
+
+        openAdvance() {
+            this.paidByOpen = false;
+            this.paidBy = "";
+            this.advanceOpen = true;
+            this.$nextTick(() => this.$refs.advance?.focus());
+        },
+
+        /** Remboursement : la personne, et ce qu'elle doit si le montant est vide */
+        pickDebtor(p) {
+            this.advanceFor = p.name;
+            if (!(this.parsedAmount > 0)) this.amount = String(p.balance).replace(".", ",");
+            if (!this.label.trim()) this.label = `Remboursement ${p.name}`;
         },
 
         focusAmount() {
@@ -213,6 +346,8 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
             if (data.summary) this.summary = data.summary;
             if (data.recent) this.recent = data.recent;
             if (data.suggestions) this.suggestions = data.suggestions;
+            if (data.advances) this.advances = data.advances;
+            if (data.advancePeople) this.advancePeople = data.advancePeople;
         },
 
         async refresh(month) {
@@ -236,6 +371,9 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
                     budget_account_id: this.accountId,
                     to_budget_account_id: this.type === "virement" ? this.toAccountId : null,
                     budget_project_id: this.projectId || null,
+                    advance_for: this.type === "virement" ? null : this.advanceFor.trim() || null,
+                    paid_by: this.type === "depense" && this.paidByOpen ? this.paidBy || null : null,
+                    my_share: this.type === "depense" && this.advanceNames.length && this.myShare.trim() !== "" ? this.myShare : null,
                     date: this.date,
                     note: this.note || null,
                 });
@@ -250,7 +388,15 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
                 }
 
                 this.applyLive(data);
-                this.showToast(`${data.transaction.label} · ${data.transaction.formatted} ajouté`, data.transaction.id);
+                // Dépense partagée : supprimer la ligne principale emporte les avances (cf. BudgetTransaction)
+                this.showToast(
+                    data.advanced > 0 && data.myShare > 0
+                        ? `${data.transaction.label} · ${euros(data.total)} : ta part ${euros(data.myShare)}, ${euros(data.advanced)} avancés`
+                        : data.transaction.paidBy
+                          ? `${data.transaction.label} · ${data.transaction.formatted} payé par ${data.transaction.paidBy}`
+                          : `${data.transaction.label} · ${data.transaction.formatted} ajouté`,
+                    data.transaction.id,
+                );
 
                 // On garde le type et la date pour enchaîner
                 this.amount = "";
@@ -258,6 +404,11 @@ function budgetQuickAdd(initial, endpoints, options = {}) {
                 this.categoryId = "";
                 this.note = "";
                 this.noteOpen = false;
+                this.advanceFor = "";
+                this.advanceOpen = false;
+                this.myShare = "";
+                this.paidBy = "";
+                this.paidByOpen = false;
                 this.accountId = this.defaultAccountId;
                 this.focusAmount();
                 this.notifyPage();

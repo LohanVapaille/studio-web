@@ -16,7 +16,9 @@ use Illuminate\Support\Collection;
  * Le compte enveloppe d'un projet (ex. Livret A) sert de référence :
  *   - entrées  = virements rattachés au projet VERS ce compte (mises de côté / remboursements) ;
  *   - sorties  = virements rattachés au projet DEPUIS ce compte + dépenses du projet payées avec ce compte
- *                (l'argent avancé ou utilisé pour le projet).
+ *                (l'argent avancé ou utilisé pour le projet), moins les revenus du projet reçus sur ce compte
+ *                (quelqu'un te rembourse sa part d'une dépense du projet).
+ *   - dépensé  = dépenses du projet (avances aux autres comprises) − revenus du projet (leurs remboursements).
  *
  * Épargner avant : (montant − déjà mis de côté) réparti sur les mois qui précèdent le début.
  * Avancer puis rembourser : ce qui a été avancé (au moins le montant prévu tant que le projet n'est pas fini)
@@ -256,6 +258,10 @@ class BudgetProjectService
 
             if ($tx->budget_account_id === $account && in_array($tx->type, [BudgetType::Virement, BudgetType::Depense], true)) {
                 $f['out'] += $cents;
+            }
+
+            if ($tx->budget_account_id === $account && $tx->type === BudgetType::Revenu) {
+                $f['out'] -= $cents; // remboursé directement sur l'enveloppe
             }
         }
 

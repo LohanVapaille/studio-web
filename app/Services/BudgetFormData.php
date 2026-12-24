@@ -64,6 +64,8 @@ class BudgetFormData
                     ->all(),
             ],
             'recent' => $this->summary->recent(6),
+            'advances' => $this->summary->advances(),
+            'advancePeople' => $this->summary->advancePeople(),
         ];
     }
 }
